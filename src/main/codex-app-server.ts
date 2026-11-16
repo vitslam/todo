@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_SETTINGS, type AIModelSettings } from "../shared/ai-model-settings";
 import type { SpawnProcess } from "./codex-adapter";
 import type { CodexProgressTracker } from "../shared/ai-progress";
 import { StringDecoder } from "node:string_decoder";
@@ -27,6 +28,8 @@ const TOOL_FAILURE =
 
 /** Owned, ephemeral stdio app-server. No HTTP listener or shared daemon is used. */
 export function runAppServer(options: {
+  modelsOnly?: boolean;
+  modelSettings?: AIModelSettings;
   spawn: SpawnProcess;
   executable: string;
   cwd: string;
@@ -40,7 +43,8 @@ export function runAppServer(options: {
   errorFor: (text: string) => Error;
 }): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = options.spawn(options.executable, [...APP_SERVER_ARGS], {
+    const model = options.modelSettings ?? DEFAULT_MODEL_SETTINGS;
+    const child = options.spawn(options.executable, [...APP_SERVER_ARGS, ...(model.fast === "on" ? ["--enable", "fast_mode"] : [])], {
       cwd: options.cwd,
       env: options.env,
       stdio: "pipe",
@@ -147,7 +151,10 @@ export function runAppServer(options: {
         if (event.id === 1) {
           options.progress.activity("connection", "completed");
           send({ method: "initialized" });
+          if (options.modelsOnly) { request(2,"model/list",{limit:100}); return; }
           request(2, "thread/start", {
+            ...(model.model ? {model:model.model} : {}),
+            ...(model.fast !== "default" ? {serviceTier:model.fast === "on" ? "priority" : "default"} : {}),
             cwd: options.cwd,
             sandbox: "read-only",
             approvalPolicy: "never",
@@ -161,12 +168,16 @@ export function runAppServer(options: {
             },
           });
         } else if (event.id === 2) {
+          if (options.modelsOnly) { if (!Array.isArray(event.result.data)) { invalid(); return; } finalMessage=JSON.stringify(event.result.data); finish(); return; }
           threadId = event.result.thread?.id;
           if (typeof threadId !== "string" || !threadId) {
             invalid();
             return;
           }
           request(3, "turn/start", {
+            ...(model.model ? {model:model.model} : {}),
+            ...(model.effort ? {effort:model.effort} : {}),
+            ...(model.fast !== "default" ? {serviceTier:model.fast === "on" ? "priority" : "default"} : {}),
             threadId,
             cwd: options.cwd,
             approvalPolicy: "never",

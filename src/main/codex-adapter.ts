@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_SETTINGS, modelExecArgs, checkedModels, type AIModelSettings } from "../shared/ai-model-settings";
 import { runAppServer } from "./codex-app-server";
 import type { AIInputAttachment } from "../shared/ai-input";
 import { prepareAIInputs, ATTACHMENT_INPUT_NOTE } from "./attachment-input";
@@ -26,6 +27,7 @@ export type SpawnProcess = (
   options: Record<string, unknown>,
 ) => ChildProcessWithoutNullStreams;
 export interface AdapterOptions {
+  modelSettings?: AIModelSettings;
   spawn?: SpawnProcess;
   resolveExecutable?: (manualPath?: string) => Promise<string | null>;
   resourceDir?: string;
@@ -304,6 +306,15 @@ export class CodexAdapter {
       new Error("Cancelled. No tasks were changed. / 已取消，任务未更改。"),
     );
   }
+  async models() {
+    if (this.abortCurrent || this.probing) throw Error("Codex is busy / Codex 正忙");
+    if (!this.capabilities.available || !this.capabilities.appServer) throw Error("Connect to a Codex version supporting model discovery / 请连接支持模型查询的 Codex");
+    const dir = await mkdtemp(join(tmpdir(), "telldo-models-"));
+    try {
+      const raw = await runAppServer({ spawn:this.spawnProcess, executable:this.capabilities.path, cwd:dir, env:this.options.env ?? process.env, prompt:"", schema:{}, imagePaths:[], timeoutMs:20000, progress:new CodexProgressTracker(()=>{}), registerAbort:abort=>{this.abortCurrent=abort;}, errorFor:text=>new Error(text), modelsOnly:true });
+      return checkedModels(JSON.parse(raw));
+    } finally { this.abortCurrent=null; await rm(dir,{recursive:true,force:true}); }
+  }
   async run(
     sourceText: string,
     context: Record<string, unknown>,
@@ -362,7 +373,7 @@ export class CodexAdapter {
         writeFile(schemaFile, schema, "utf8"),
       ]);
       if (earlyAbort) throw earlyAbort;
-      const args = ["exec", "--json", "--sandbox", "read-only"];
+      const args = ["exec", "--json", "--sandbox", "read-only", ...modelExecArgs(this.options.modelSettings ?? DEFAULT_MODEL_SETTINGS)];
       if (caps.ignoreUserConfig) args.push("--ignore-user-config");
       if (caps.ignoreRules) args.push("--ignore-rules");
       if (caps.ephemeral) args.push("--ephemeral");
@@ -395,6 +406,7 @@ export class CodexAdapter {
         JSON.stringify(sourceText);
       const raw = caps.appServer
         ? await runAppServer({
+            modelSettings: this.options.modelSettings,
             spawn: this.spawnProcess,
             executable: caps.path,
             cwd: workDir,

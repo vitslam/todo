@@ -11,6 +11,7 @@ function fixture(
     raw: (value: string | Buffer) => void,
   ) => void,
   timeoutMs = 200,
+  extra: Partial<Parameters<typeof runAppServer>[0]> = {},
 ) {
   const requests: any[] = [];
   const summaries: string[] = [];
@@ -38,6 +39,10 @@ function fixture(
       requests.push(request);
       queueMicrotask(() => {
         if (request.method === "initialize") response(request.id, {});
+        if (request.method === "model/list")
+          response(request.id, {
+            data: [{ model: "test-model", isDefault: true }],
+          });
         if (request.method === "thread/start")
           response(request.id, { thread: { id: "thread-1" } });
         if (request.method === "turn/start") {
@@ -52,6 +57,7 @@ function fixture(
       child as ChildProcessWithoutNullStreams,
   );
   const promise = runAppServer({
+    ...extra,
     spawn,
     executable: "/Codex Path/codex",
     cwd: "/private/owned/work",
@@ -81,6 +87,44 @@ function fixture(
 const scope = { threadId: "thread-1", turnId: "turn-1" };
 const final = '{"summary":"你好，逐字回复。","actions":[]}';
 describe("owned native Codex app-server", () => {
+  it("discovers models without starting a thread or inference turn", async () => {
+    const h = fixture(undefined, 200, { modelsOnly: true });
+    expect(JSON.parse(await h.promise)).toEqual([
+      { model: "test-model", isDefault: true },
+    ]);
+    expect(h.requests.filter((r) => r.method.endsWith("/start"))).toEqual([]);
+    expect(h.child.kill).toHaveBeenCalled();
+  });
+  it.each(["on", "off"] as const)(
+    "passes explicit model, effort, and FAST %s to the native turn",
+    async (fast) => {
+      const h = fixture(
+        (emit) => {
+          emit("item/completed", {
+            ...scope,
+            item: { id: "reply", type: "agentMessage", text: final },
+          });
+          emit("turn/completed", {
+            threadId: "thread-1",
+            turn: { id: "turn-1", status: "completed" },
+          });
+        },
+        200,
+        { modelSettings: { model: "gpt-6-astra", effort: "high", fast } },
+      );
+      await expect(h.promise).resolves.toBe(final);
+      const serviceTier = fast === "on" ? "priority" : "default";
+      expect(
+        h.requests.find((r) => r.method === "thread/start").params,
+      ).toMatchObject({ model: "gpt-6-astra", serviceTier });
+      expect(
+        h.requests.find((r) => r.method === "turn/start").params,
+      ).toMatchObject({ model: "gpt-6-astra", effort: "high", serviceTier });
+      expect(h.spawn.mock.calls[0][1].includes("fast_mode")).toBe(
+        fast === "on",
+      );
+    },
+  );
   it("delivers raw incremental agent text before turn completion, across UTF-8 chunks", async () => {
     const h = fixture((emit, raw) => {
       emit("item/started", {

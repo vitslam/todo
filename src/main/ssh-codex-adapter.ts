@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_SETTINGS, checkedModels, type AIModelSettings, type AIModelOption } from "../shared/ai-model-settings";
 import { SshProgressDecoder } from "./ssh-response-stream";
 import type { AIInputAttachment } from "../shared/ai-input";
 import { prepareAIInputs, ATTACHMENT_INPUT_NOTE } from "./attachment-input";
@@ -20,6 +21,7 @@ export interface SshCodexSettings {
   proxyUrl: string;
 }
 export interface SshAdapterOptions {
+  modelSettings?: AIModelSettings;
   spawn?: SpawnProcess;
   resourceDir?: string;
   timeoutMs?: number;
@@ -184,7 +186,7 @@ function checkedCapabilities(value: any): Capabilities {
   for (const key of ["version", "path", "reason", "isolation"])
     if (typeof value[key] !== "string")
       throw new Error("Invalid remote capability response.");
-  for (const key of ["appServer", "streaming"])
+  for (const key of ["appServer", "streaming", "modelSettings"])
     if (value[key] !== undefined && typeof value[key] !== "boolean")
       throw new Error("Invalid remote streaming capability.");
   const caps = { ...UNAVAILABLE, ...value } as Capabilities;
@@ -215,7 +217,7 @@ export class SshCodexAdapter {
     envelope: Record<string, unknown>,
     onProgress: (message: AIProgress) => void,
     timeoutMs: number,
-  ): Promise<{ capabilities?: Capabilities; raw?: string }> {
+  ): Promise<{ capabilities?: Capabilities; raw?: string; models?: AIModelOption[] }> {
     const settings = validateSshSettings(this.settings);
     const args = [
       "-T",
@@ -265,6 +267,7 @@ export class SshCodexAdapter {
         terminalError: Error | null = null,
         capabilities: Capabilities | undefined,
         raw: string | undefined,
+        models: AIModelOption[] | undefined,
         killTimer: ReturnType<typeof setTimeout> | undefined;
       const decoder = new StringDecoder("utf8");
       const progressDecoder = new SshProgressDecoder();
@@ -283,7 +286,7 @@ export class SshCodexAdapter {
         clearTimeout(timer);
         if (killTimer) clearTimeout(killTimer);
         if (error) reject(error);
-        else resolve({ capabilities, raw });
+        else resolve({ capabilities, raw, models });
       };
       const cancel = (error: Error) => {
         if (done || terminalError) return;
@@ -343,6 +346,10 @@ export class SshCodexAdapter {
           raw = frame.raw;
           return;
         }
+        if (frame.type === "models" && envelope.mode === "models" && !models) {
+          try { models=checkedModels(frame.models); } catch(error) { cancel(error instanceof Error ? error : new Error(String(error))); }
+          return;
+        }
         if (frame.type === "error" && typeof frame.message === "string") {
           cancel(new Error(frame.message.slice(0, 2000)));
           return;
@@ -391,6 +398,7 @@ export class SshCodexAdapter {
           return;
         }
         if (
+          (envelope.mode === "models" && !models) ||
           (envelope.mode === "probe" && !capabilities) ||
           (envelope.mode === "run" && raw === undefined)
         ) {
@@ -438,6 +446,11 @@ export class SshCodexAdapter {
       this.abortCurrent = null;
     }
   }
+  async models() {
+    if (this.abortCurrent) throw Error("Codex is busy / Codex 正忙");
+    try { return (await this.exchange({mode:"models", timeoutMs:20000},()=>{},30000)).models!; }
+    finally { this.abortCurrent=null; }
+  }
   async run(
     sourceText: string,
     context: Record<string, unknown>,
@@ -468,6 +481,8 @@ export class SshCodexAdapter {
         throw Error("Attachment input timed out / 附件读取超时");
     };
     try {
+      const modelSettings=this.options.modelSettings ?? DEFAULT_MODEL_SETTINGS;
+      if ((modelSettings.model || modelSettings.effort || modelSettings.fast !== "default") && !this.capabilities.modelSettings) throw Error("Update the remote connection helper to use model settings / 请更新远端连接助手后使用模型设置");
       const prepared = await prepareAIInputs(attachments, checkInput);
       checkInput();
       if (
@@ -504,6 +519,7 @@ export class SshCodexAdapter {
       const result = await this.exchange(
         {
           mode: "run",
+          modelSettings,
           responseDeltas: true,
           timeoutMs,
           prompt,

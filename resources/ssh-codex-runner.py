@@ -190,6 +190,12 @@ class Runtime:
             if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password or any(c in proxy for c in "\r\n\x00"):
                 raise RunnerError("Proxy must be an HTTP(S) URL without embedded credentials", "invalid_request")
             self.env.update({name: proxy for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY")})
+        model = request.get("modelSettings", {"model": "", "effort": "", "fast": "default"})
+        if (not isinstance(model, dict) or not isinstance(model.get("model"), str) or
+            (model["model"] and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", model["model"])) or
+            not isinstance(model.get("effort"), str) or (model["effort"] and not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", model["effort"])) or model.get("fast") not in ("default", "on", "off")):
+            raise RunnerError("Invalid model settings / 模型设置无效", "invalid_request")
+        self.model = model
         self.request = request
 
     def kill(self):
@@ -318,6 +324,7 @@ class Runtime:
         code, native_help, error = self.command(path, ["app-server", "--help"], cwd)
         caps["appServer"] = code == 0 and "--listen" in native_help + error
         caps["streaming"] = caps["appServer"]
+        caps["modelSettings"] = True
         code, login_help, error = self.command(path, ["login", "--help"], cwd)
         if code == 0 and re.search(r"\bstatus\b", login_help + error):
             code, _, _ = self.command(path, ["login", "status"], cwd)
@@ -336,6 +343,7 @@ class Runtime:
         for feature in ("shell_tool", "hooks", "apps", "browser_use", "computer_use"):
             args.extend(["--disable", feature])
         args.extend(["-c", "mcp_servers={}", "-c", 'web_search="disabled"', "-c", "project_doc_max_bytes=0"])
+        if self.model["fast"] == "on": args.extend(["--enable", "fast_mode"])
         child = self.spawn(args, cwd)
         progress = PublicProgress(self.request.get("responseDeltas") is True)
         thread_id = turn_id = None
@@ -402,12 +410,22 @@ class Runtime:
                     if message["id"] == 1:
                         expected_rpc = 2
                         send(dict(method="initialized", params={}))
+                        if self.request["mode"] == "models":
+                            send(dict(id=2, method="model/list", params=dict(limit=100)))
+                            return
                         send(dict(id=2, method="thread/start", params=dict(
+                            **({"model": self.model["model"]} if self.model["model"] else {}),
+                            **({"serviceTier": "priority" if self.model["fast"] == "on" else "default"} if self.model["fast"] != "default" else {}),
                             cwd=cwd, approvalPolicy="never", sandbox="read-only", ephemeral=True,
                             dynamicTools=[], environments=[], config={"features.shell_tool": False, "features.hooks": False, "features.apps": False,
                                 "features.browser_use": False, "features.computer_use": False,
                                 "web_search": "disabled", "mcp_servers": {}, "project_doc_max_bytes": 0})))
                     elif message["id"] == 2:
+                        if self.request["mode"] == "models":
+                            if not isinstance(result.get("data"), list): rpc_error()
+                            raw_final = json.dumps(result["data"])
+                            completed = True
+                            return
                         expected_rpc = 3
                         thread_id = result.get("thread", {}).get("id")
                         if not isinstance(thread_id, str) or not thread_id:
@@ -416,7 +434,10 @@ class Runtime:
                         inputs = [dict(type="text", text=prompt, text_elements=[])]
                         inputs.extend(dict(type="localImage", path=image) for image in images)
                         send(dict(id=3, method="turn/start", params=dict(
-                            threadId=thread_id, cwd=cwd, approvalPolicy="never", input=inputs, outputSchema=schema)))
+                            threadId=thread_id, cwd=cwd, approvalPolicy="never", input=inputs, outputSchema=schema,
+                            **({"model": self.model["model"]} if self.model["model"] else {}),
+                            **({"effort": self.model["effort"]} if self.model["effort"] else {}),
+                            **({"serviceTier": "priority" if self.model["fast"] == "on" else "default"} if self.model["fast"] != "default" else {}))))
                     elif message["id"] == 3:
                         expected_rpc = None
                         ident = result.get("turn", {}).get("id")
@@ -555,6 +576,10 @@ class Runtime:
         workdir = Path(cwd) / "work"
         workdir.mkdir()
         args = [caps["path"], "exec", "--sandbox", "read-only", "--json"]
+        if self.model["model"]: args.extend(["--model", self.model["model"]])
+        if self.model["effort"]: args.extend(["-c", "model_reasoning_effort=" + json.dumps(self.model["effort"])])
+        if self.model["fast"] != "default": args.extend(["-c", "service_tier=" + json.dumps("priority" if self.model["fast"] == "on" else "default")])
+        if self.model["fast"] == "on": args.extend(["--enable", "fast_mode"])
         for field, flag in (("ignoreUserConfig", "--ignore-user-config"), ("ignoreRules", "--ignore-rules"), ("ephemeral", "--ephemeral"), ("skipGitCheck", "--skip-git-repo-check")):
             if caps[field]:
                 args.append(flag)
@@ -664,7 +689,7 @@ def main():
         if len(line) > MAX_INPUT or not line.endswith(b"\n"):
             raise RunnerError("Request must be one bounded JSON line", "invalid_request")
         request = json.loads(line)
-        if not isinstance(request, dict) or request.get("version") != 1 or request.get("mode") not in ("probe", "run"):
+        if not isinstance(request, dict) or request.get("version") != 1 or request.get("mode") not in ("probe", "run", "models"):
             raise RunnerError("Unsupported SSH protocol request", "invalid_request")
         runtime = Runtime(request)
         for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
@@ -675,6 +700,9 @@ def main():
             if request["mode"] == "probe":
                 runtime.check()
                 emit("capability", capabilities=caps)
+            elif request["mode"] == "models":
+                if not caps.get("appServer") or not caps["available"]: raise RunnerError("Model discovery needs an available native Codex / 模型查询需要可用的新版 Codex", "unavailable")
+                emit("models", models=json.loads(runtime.run_native(caps["path"], cwd, "", {}, [])))
             else:
                 runtime.run(caps, cwd)
         return 0

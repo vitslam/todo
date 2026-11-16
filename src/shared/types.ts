@@ -172,6 +172,9 @@ export interface Settings {
   language: "system" | "zh" | "en";
   timeZone: string;
   codexPath: string;
+  aiModel: string;
+  aiReasoningEffort: string;
+  aiFastMode: "default" | "on" | "off";
   aiTransport: "local" | "ssh";
   sshHost: string;
   sshUser: string;
@@ -187,6 +190,7 @@ export interface Settings {
   notifyAIComplete: boolean;
 }
 export interface Capabilities {
+  modelSettings?: boolean;
   appServer?: boolean;
   streaming?: boolean;
   available: boolean;

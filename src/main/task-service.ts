@@ -1,3 +1,4 @@
+import { validateModelSettings } from "../shared/ai-model-settings";
 import { reminderForTimeChange } from "../shared/task-timing";
 import { nextListColor } from "../shared/list-colors";
 import Database from "./sqlite";
@@ -124,12 +125,15 @@ export class TaskService {
     const row = this.db
       .prepare("SELECT value FROM settings WHERE key=?")
       .get("preferences") as { value: string } | undefined;
-    return {
+    const value: Settings = {
       theme: "mono",
       appearance: "system",
       language: "system",
       timeZone: "",
       codexPath: "",
+      aiModel: "",
+      aiReasoningEffort: "",
+      aiFastMode: "off",
       aiTransport: "local",
       sshHost: "",
       sshUser: "",
@@ -145,6 +149,8 @@ export class TaskService {
       notifyAIComplete: true,
       ...(row ? JSON.parse(row.value) : {}),
     };
+    // The binary FAST switch always reflects the effective request setting.
+    return { ...value, aiFastMode: value.aiFastMode === "on" ? "on" : "off" };
   }
   setSettings(input: Partial<Settings>): Settings {
     if (
@@ -156,6 +162,9 @@ export class TaskService {
             "language",
             "timeZone",
             "codexPath",
+            "aiModel",
+            "aiReasoningEffort",
+            "aiFastMode",
             "aiTransport",
             "sshHost",
             "sshUser",
@@ -191,6 +200,7 @@ export class TaskService {
       typeof value.notifyAIComplete !== "boolean"
     )
       throw new Error("Invalid settings / 设置无效");
+    validateModelSettings({model:value.aiModel,effort:value.aiReasoningEffort,fast:value.aiFastMode});
     const host = value.sshHost;
     const validHost =
       typeof host === "string" &&

@@ -48,6 +48,7 @@ if args[:1]==['app-server']:
   if message['method']=='initialize':
    event('mcpServer/startupStatus/updated',threadId=None,name='PRIVATE MCP NAME',status='ready',error=None,failureReason=None)
    emit({'id':1,'result':{'userAgent':'fake'}})
+  elif message['method']=='model/list':emit({'id':2,'result':{'data':[{'model':'test-model','isDefault':True}]}})
   elif message['method']=='thread/start':emit({'id':2,'result':{'thread':{'id':'thread-1'}}})
   elif message['method']=='turn/start':
    trace['images']=[{'path':i['path'],'base64':base64.b64encode(pathlib.Path(i['path']).read_bytes()).decode('ascii')} for i in message['params']['input'] if i['type']=='localImage']
@@ -142,7 +143,7 @@ class SSHRunnerTests(unittest.TestCase):
                 except subprocess.TimeoutExpired:running.process.kill();running.process.wait()
         self.temp.cleanup()
 
-    def start(self, behavior="success", mode="run", fallback=False, timeout=3000, prompt=None, codex_path=None, images=None, no_image=False, native=False, proposal=None, response_deltas=True):
+    def start(self, behavior="success", mode="run", fallback=False, timeout=3000, prompt=None, codex_path=None, images=None, no_image=False, native=False, proposal=None, response_deltas=True, model_settings=None):
         env = dict(os.environ, PATH=str(self.root), FAKE_BEHAVIOR=behavior, FAKE_FALLBACK="yes" if fallback else "no",
                    FAKE_NATIVE="yes" if native else "no", FAKE_NO_IMAGE="yes" if no_image else "no", FAKE_TRACE=str(self.trace), FAKE_MARKER=str(self.marker), FAKE_PROPOSAL=json.dumps(proposal or PROPOSAL))
         process = subprocess.Popen([sys.executable, "-I", str(RUNNER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -150,6 +151,7 @@ class SSHRunnerTests(unittest.TestCase):
         self.running.append(running)
         request = dict(version=1, mode=mode, codexPath=str(self.fake) if codex_path is None else codex_path, proxyUrl="http://192.0.2.10:3128", timeoutMs=timeout,
                        prompt=prompt or "Create a task. Do not use tools. $(touch NEVER) `touch NEVER2`", schema=json.dumps({"type": "object"}))
+        if model_settings is not None: request["modelSettings"] = model_settings
         if response_deltas is not None: request["responseDeltas"] = response_deltas
         if images is not None: request["images"] = images
         process.stdin.write(json.dumps(request) + "\n")
@@ -161,6 +163,30 @@ class SSHRunnerTests(unittest.TestCase):
         while not self.trace.exists() and time.monotonic() < deadline:
             time.sleep(.02)
         self.assertTrue(self.trace.exists(), "fake Codex execution did not start")
+
+    def test_model_catalog_never_starts_inference(self):
+        code, frames = self.start(mode="models", native=True).finish()
+        self.assertEqual(code, 0)
+        self.assertEqual(frames[-1]["models"], [{"model": "test-model", "isDefault": True}])
+        trace = json.loads(self.trace.read_text())
+        self.assertFalse(any(r["method"] in ("thread/start", "turn/start") for r in trace["requests"]))
+
+    def test_model_settings_native_and_exec(self):
+        for native in (True, False):
+            for fast in ("on", "off"):
+                with self.subTest(native=native, fast=fast):
+                    code, frames = self.start(native=native, model_settings={"model":"gpt-6-astra", "effort":"high", "fast":fast}).finish()
+                    self.assertEqual(code, 0)
+                    trace = json.loads(self.trace.read_text())
+                    tier = "priority" if fast == "on" else "default"
+                    if native:
+                        turn = next(r["params"] for r in trace["requests"] if r["method"] == "turn/start")
+                        self.assertEqual((turn["model"], turn["effort"], turn["serviceTier"]), ("gpt-6-astra", "high", tier))
+                    else:
+                        self.assertIn("gpt-6-astra", trace["argv"])
+                        self.assertIn('model_reasoning_effort="high"', trace["argv"])
+                        self.assertIn('service_tier=' + json.dumps(tier), trace["argv"])
+                    self.assertEqual("fast_mode" in trace["argv"], fast == "on")
 
     def test_native_probe_advertises_real_streaming(self):
         code, frames = self.start(mode="probe", native=True).finish()

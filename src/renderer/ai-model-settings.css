@@ -1,0 +1,120 @@
+.ai-model-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+}
+.ai-model-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-page .ai-model-heading h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+.settings-page .ai-model-heading button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 3px 0;
+  font-size: 11px;
+  background: transparent;
+  color: var(--secondary);
+}
+.ai-model-settings > label,
+.ai-model-settings .form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.ai-model-settings select,
+.ai-model-settings > input {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+}
+.ai-model-settings .form-grid {
+  gap: 12px;
+}
+.ai-model-note,
+.ai-model-error {
+  margin: 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.ai-model-error {
+  color: var(--secondary);
+}
+
+.ai-fast-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-page .ai-fast-control input[role="switch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--border);
+  cursor: pointer;
+}
+.ai-fast-control input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #0002;
+}
+.settings-page .ai-fast-control input[role="switch"]:checked {
+  background: var(--brand);
+}
+.ai-fast-control input[role="switch"]:checked::after {
+  transform: translateX(12px);
+}
+.ai-fast-control input[role="switch"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+.ai-fast-control input[role="switch"]:disabled {
+  opacity: .35;
+  cursor: default;
+}

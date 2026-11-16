@@ -76,6 +76,7 @@ function aiConfig(s: Settings): string {
   return JSON.stringify([
     s.aiTransport,
     s.codexPath,
+    s.aiModel, s.aiReasoningEffort, s.aiFastMode,
     s.sshHost,
     s.sshUser,
     s.sshPort,
@@ -86,7 +87,7 @@ function aiConfig(s: Settings): string {
 }
 function createAdapter() {
   const s = settings(),
-    options = { resourceDir: join(app.getAppPath(), "resources") };
+    options = { resourceDir: join(app.getAppPath(), "resources"), modelSettings: {model:s.aiModel,effort:s.aiReasoningEffort,fast:s.aiFastMode} };
   return s.aiTransport === "ssh"
     ? new SshCodexAdapter(
         {
@@ -544,6 +545,10 @@ async function dispatch(method: string, args: any[]) {
       if (aiRunning) aiCancelled = true;
       adapter.cancel();
       return true;
+    case "aiModels":
+      if (aiRunning || aiProbing) throw Error("Codex is busy / Codex 正忙");
+      aiProbing = true;
+      try { return await adapter.models(); } finally { aiProbing = false; }
     case "probe":
       return probeAI();
     case "settings": {

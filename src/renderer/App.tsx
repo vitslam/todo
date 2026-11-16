@@ -1,3 +1,4 @@
+import AIModelSettings from "./AIModelSettings";
 import "./task-workspace.css";
 import ShortcutsDialog, { ShortcutsReference } from "./ShortcutsDialog";
 import { matchShortcut, shortcutLabel, type ShortcutId } from "../shared/shortcuts";
@@ -80,6 +81,7 @@ const zh: Record<string, string> = {
   "Show more": "展开全文",
   "Show less": "收起",
   "AI connection": "AI 连接方式",
+  "AI settings": "AI 设置",
   "This Mac / Local": "本机 Codex",
   "Remote computer over SSH": "通过 SSH 连接远端电脑",
   "SSH host": "远端主机",
@@ -2218,7 +2220,7 @@ function SettingsDialog({
               ["appearance", "Appearance", Sun],
               ["general", "General", SettingsIcon],
               ["notifications", "Notifications", Bell],
-              ["ai", "AI connection", Sparkles],
+              ["ai", "AI settings", Sparkles],
               ["data", "Data management", Layers],
               ["shortcuts", "Keyboard shortcuts", Keyboard],
             ] as const
@@ -2361,7 +2363,8 @@ function SettingsDialog({
             <NotificationSettings draft={draft} change={setDraft} isZh={t("General") === "通用"} />
           </div>
           <div className="settings-page" hidden={section !== "ai"}>
-            <h3>{t("AI connection")}</h3>
+            <h3>{t("AI settings")}</h3>
+            <AIModelSettings draft={draft} saved={data.settings} change={setDraft} isZh={t("General") === "通用"} enabled={section === "ai"} />
             <label>
               {t("AI connection")}
               <select
