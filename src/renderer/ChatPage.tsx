@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type RefObject,
+  type ReactNode,
 } from "react";
 import {
   ArrowDown,
@@ -15,6 +16,7 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  ChevronLeft,
   CircleCheck,
   CircleAlert,
   Pause,
@@ -210,6 +212,39 @@ function changePresentation(type: string, isZh: boolean) {
   return { Icon, label: (labels[type] || ["待办", "Task"])[isZh ? 0 : 1] };
 }
 
+function ResultCarousel({ children, isZh }: { children: ReactNode[]; isZh: boolean }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const total = children.length;
+  const current = Math.min(index, Math.max(0, total - 1));
+  function move(next: number) {
+    const element = track.current;
+    const target = element?.children.item(next) as HTMLElement | null;
+    if (!element || !target) return;
+    element.scrollTo({left: Math.max(0, target.offsetLeft - (next > 0 ? 32 : 0)), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    setIndex(next);
+  }
+  function onScroll() {
+    const element = track.current;
+    if (!element) return;
+    let nearest = 0, distance = Infinity;
+    Array.from(element.children).forEach((child, i) => {
+      const x = Math.abs((child as HTMLElement).offsetLeft - element.scrollLeft - (element.scrollLeft > 0 ? 32 : 0));
+      if (x < distance) { nearest = i; distance = x; }
+    });
+    setIndex(nearest);
+  }
+  if (total <= 1) return <div className="chat-result-cards">{children}</div>;
+  return <div className="chat-result-carousel" aria-label={isZh ? "相关记录" : "Related records"}>
+    <div className="chat-result-carousel-nav">
+      <span className="chat-result-carousel-count" aria-live="polite">{current + 1} / {total}</span>
+      <button type="button" disabled={current === 0} onClick={() => move(current - 1)} aria-label={isZh ? "上一张卡片" : "Previous card"}><ChevronLeft size={15}/></button>
+      <button type="button" disabled={current === total - 1} onClick={() => move(current + 1)} aria-label={isZh ? "下一张卡片" : "Next card"}><ChevronRight size={15}/></button>
+    </div>
+    <div ref={track} className="chat-result-carousel-track" onScroll={onScroll}>{children}</div>
+  </div>;
+}
+
 function SourceCards({ sources, changes = [], isZh, openMemo, openTask }: {
   sources: ChatSource[];
   changes?: Proposal[];
@@ -224,8 +259,7 @@ function SourceCards({ sources, changes = [], isZh, openMemo, openTask }: {
     const date = DateTime.fromISO(value, { zone: source.timeZone || "local" }).setLocale(isZh ? "zh-CN" : "en");
     return date.isValid ? date.toFormat(source.dueAt ? (isZh ? "M月d日 HH:mm" : "MMM d, HH:mm") : (isZh ? "yyyy年M月d日" : "MMM d, yyyy")) : "";
   };
-  return <div className="chat-result-cards" aria-label={text("相关记录", "Related records")}>
-    {sources.slice(0, 6).map(source => {
+  const cards = sources.slice(0, 6).map(source => {
       const open = () => source.kind === "task" ? openTask(source.id) : openMemo(source.id);
       const action = source.kind === "task" ? changes.flatMap(proposal => proposal.actions).find(action =>
         action.target_id === source.id || ("title" in action.patch && action.patch.title === source.title)) : undefined;
@@ -257,14 +291,13 @@ function SourceCards({ sources, changes = [], isZh, openMemo, openTask }: {
         </button>
 
       </div>;
-    })}
-  </div>;
+    });
+  return <ResultCarousel isZh={isZh}>{cards}</ResultCarousel>;
 }
 
 /** Changes with no returned record (for example list creation or deletion) keep a useful detail entry. */
 function ChangeCards({ changes, isZh, review }: { changes: Proposal[]; isZh: boolean; review: (id: string) => void }) {
-  return <div className="chat-result-cards">
-    {changes.flatMap(proposal => proposal.actions.map((action, index) => {
+  const cards = changes.flatMap(proposal => proposal.actions.map((action, index) => {
       const { Icon, label } = changePresentation(action.type, isZh);
       const title = "name" in action.patch ? action.patch.name : "title" in action.patch && action.patch.title ? action.patch.title : proposal.summary;
       const notes = "notes" in action.patch ? action.patch.notes : undefined;
@@ -276,8 +309,8 @@ function ChangeCards({ changes, isZh, review }: { changes: Proposal[]; isZh: boo
           </span>
         </button>
       </div>;
-    }))}
-  </div>;
+    }));
+  return <ResultCarousel isZh={isZh}>{cards}</ResultCarousel>;
 }
 
 function Execution({

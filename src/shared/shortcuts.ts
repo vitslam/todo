@@ -7,7 +7,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "assistant", group: "navigation", code: "Digit1", key: "1", zh: "AI 对话", en: "Conversation" },
   { id: "memos", group: "navigation", code: "Digit2", key: "2", zh: "时间线", en: "Timeline" },
   { id: "today", group: "navigation", code: "Digit3", key: "3", zh: "今天", en: "Today" },
-  { id: "planned", group: "navigation", code: "Digit4", key: "4", zh: "计划", en: "Planned" },
+  { id: "planned", group: "navigation", code: "Digit4", key: "4", zh: "日历", en: "Calendar" },
   { id: "anytime", group: "navigation", code: "Digit5", key: "5", zh: "随时", en: "Anytime" },
   { id: "focus-ai", group: "conversation", code: "KeyJ", key: "J", zh: "回到 AI 输入", en: "Focus AI input" },
   { id: "new-chat", group: "conversation", code: "KeyN", key: "N", zh: "新对话", en: "New chat" },

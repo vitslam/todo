@@ -8,6 +8,11 @@ function MultiFilter({label, options, value, onChange}: {label: string; options:
   useEffect(()=>{const pointer=(e:PointerEvent)=>{if(!ref.current?.contains(e.target as Node))ref.current?.removeAttribute("open");};const key=(e:KeyboardEvent)=>{if(e.key === "Escape" && ref.current?.open){e.preventDefault();e.stopPropagation();ref.current.open=false;ref.current.querySelector("summary")?.focus();}};document.addEventListener("pointerdown",pointer);ref.current?.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",pointer);ref.current?.removeEventListener("keydown",key);};},[]);
   return <details ref={ref} className="timeline-multi"><summary aria-label={label}><span>{value.length === 1 ? options.find(o=>o.id===value[0])?.name || label : label}{value.length>1 && ` · ${value.length}`}</span><ChevronDown size={12}/></summary><div className="timeline-filter-menu"><button type="button" onClick={()=>onChange([])}>{label}<span>{!value.length?"✓":""}</span></button>{options.map(o=><label key={o.id}><input type="checkbox" checked={value.includes(o.id)} onChange={()=>onChange(value.includes(o.id)?value.filter(v=>v!==o.id):[...value,o.id])}/>{o.name}</label>)}</div></details>;
 }
+function SingleFilter({label, options, value, onChange}: {label:string; options:{id:string;name:string}[]; value:string; onChange:(v:string)=>void}) {
+  const ref=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{const pointer=(e:PointerEvent)=>{if(!ref.current?.contains(e.target as Node))ref.current?.removeAttribute("open");};const key=(e:KeyboardEvent)=>{if(e.key === "Escape" && ref.current?.open){e.preventDefault();e.stopPropagation();ref.current.open=false;ref.current.querySelector("summary")?.focus();}};const node=ref.current;document.addEventListener("pointerdown",pointer);node?.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",pointer);node?.removeEventListener("keydown",key);};},[]);
+  return <details ref={ref} className="timeline-multi"><summary aria-label={label}><span>{options.find(o=>o.id===value)?.name || label}</span><ChevronDown size={12}/></summary><div className="timeline-filter-menu" role="listbox" aria-label={label}>{options.map(o=><button type="button" role="option" aria-selected={value===o.id} key={o.id} onClick={()=>{onChange(o.id);if(ref.current){ref.current.open=false;ref.current.querySelector("summary")?.focus();}}}>{o.name}<span>{value===o.id?"✓":""}</span></button>)}</div></details>;
+}
 export default function TimelineFilters({value, change, lists, isZh, zone, count}: {value: Filters; change:(v:Filters)=>void; lists:{id:string;name:string}[];isZh:boolean;zone:string;count:number}) {
  const t=(zh:string,en:string)=>isZh?zh:en, patch=(p:Partial<Filters>)=>change({...value,...p});
  const listOptions=[...lists,{id:"__unassigned",name:t("未归属","Unassigned")}];
@@ -26,7 +31,7 @@ export default function TimelineFilters({value, change, lists, isZh, zone, count
  return <div className="timeline-filter-area">
   <div className="timeline-filter-controls">
    <MultiFilter label={t("全部清单","All lists")} options={listOptions} value={value.lists} onChange={v=>patch({lists:v})}/>
-   <select aria-label={t("时间范围","Time range")} value={value.period} onChange={e=>patch({period:e.target.value as Filters["period"],anchor:DateTime.now().setZone(zone).toISODate()!})}>{[["all",t("全部时间","All time")],["day",dayLabel],["week",weekLabel],["month",monthLabel],["custom",t("自定义日期","Custom dates")]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+   <SingleFilter label={t("时间范围","Time range")} options={[["all",t("全部时间","All time")],["day",dayLabel],["week",weekLabel],["month",monthLabel],["custom",t("自定义日期","Custom dates")]].map(([id,name])=>({id,name}))} value={value.period} onChange={period=>patch({period:period as Filters["period"],anchor:DateTime.now().setZone(zone).toISODate()!})}/>
    <MultiFilter label={t("全部记录类型","All record types")} options={kinds} value={value.kinds} onChange={v=>patch({kinds:v as Filters["kinds"]})}/>
    <MultiFilter label={t("不限附件","Any attachment")} options={attachments} value={value.attachments.filter(v=>v==="image" || v==="file")} onChange={v=>patch({attachments:[...value.attachments.filter(v=>v!=="image" && v!=="file"),...v] as Filters["attachments"]})}/>
    <MultiFilter label={t("更多筛选","More filters")} options={extras} value={value.attachments.filter(v=>v!=="image" && v!=="file")} onChange={v=>patch({attachments:[...value.attachments.filter(v=>v==="image" || v==="file"),...v] as Filters["attachments"]})}/>
@@ -42,6 +47,5 @@ export default function TimelineFilters({value, change, lists, isZh, zone, count
    {value.search && chip("search",value.search,()=>patch({search:""}))}
    <span className="timeline-result-count">{t(`${count} 条记录`,`${count} record${count===1?"":"s"}`)}</span>{!!active && <button className="timeline-reset" onClick={clear}>{t("清除筛选","Clear filters")}</button>}
   </div>
-  <p className="timeline-time-basis">{t("按完成 / 收集时间排列；未完成任务按创建时间。","Completed / collected time; unfinished tasks use creation time.")}</p>
  </div>;
 }

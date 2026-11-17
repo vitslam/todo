@@ -434,7 +434,7 @@ export default function MemoPage({
     catch { return defaultTimelineFilters(zone); }
   });
   const scope = filters.scope, search = filters.search;
-  const setScope = (scope: "review" | "all") => setFilters(old => ({...old, scope}));
+  const setScope = (scope: "unfinished" | "all") => setFilters(old => ({...old, scope}));
   const setSearch = (search: string) => setFilters(old => ({...old, search}));
   useEffect(() => { try { localStorage.setItem("telldo.timeline.filters.v1", JSON.stringify(filters)); } catch {} }, [filters]);
   const [error, setError] = useState("");
@@ -471,10 +471,13 @@ export default function MemoPage({
     const timer = setTimeout(() => setNotice(""), 3000);
     return () => clearTimeout(timer);
   }, [notice]);
-  const taskRecords = scope === "review" ? completedTasks : allTasks;
+  const taskKeys = new Set(allTasks.map(task => `${task.id}:${task.completed_at || task.created_at}`));
+  const taskRecords = scope === "unfinished"
+    ? allTasks.filter(task => task.status === "todo")
+    : [...allTasks, ...completedTasks.filter(task => !taskKeys.has(`${task.id}:${task.completed_at || task.created_at}`))];
   const activeTaskIds = new Set(allTasks.map(task => task.id));
   const records: TimelineEntry[] = [
-    ...memos
+    ...(scope === "all" ? memos : [])
       .filter(
         (memo) =>
           !memo.task_ids?.some((id) =>
@@ -601,10 +604,10 @@ export default function MemoPage({
           aria-label={t("时间线范围", "Timeline scope")}
         >
           <button
-            aria-pressed={scope === "review"}
-            onClick={() => setScope("review")}
+            aria-pressed={scope === "unfinished"}
+            onClick={() => setScope("unfinished")}
           >
-            {t("已完成与资料", "Completed & collected")}
+            {t("待办", "To do")}
           </button>
           <button
             aria-pressed={scope === "all"}
@@ -663,7 +666,7 @@ export default function MemoPage({
             <h2>
               {hasFilters
                 ? t("还没找到这条记录", "Nothing found just yet")
-                : t("完成的事，都留在这里。", "A place for what you've done.")}
+                : scope === "unfinished" ? t("暂无待办", "No to-dos yet") : t("完成的事，都留在这里。", "A place for what you've done.")}
             </h2>
             <p>
               {hasFilters
@@ -671,7 +674,7 @@ export default function MemoPage({
                     "试试其他关键词，或查看全部内容。",
                     "Try another search, or look through everything.",
                   )
-                : t(
+                : scope === "unfinished" ? t("当前没有待办任务。", "There are no to-dos right now.") : t(
                     "完成一件待办，留下的一段文字或一张图片。\n以后想起时，都能沿着时间找回来。",
                     "A task completed. A thought or an image kept.\nFind them here when you want to look back.",
                   )}

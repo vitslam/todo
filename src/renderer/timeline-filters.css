@@ -26,5 +26,4 @@
 .memo-page .timeline-filter-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 6px; border-radius:4px; background:var(--subtle); color:var(--secondary); font-size:10px; font-weight:400; max-width:100%; overflow-wrap:anywhere; }
 .timeline-result-count { color:var(--faint); font-size:10px; margin:0 5px; }
 .memo-page .timeline-reset { padding:3px; font-size:10px; font-weight:400; background:transparent; color:var(--accent); }
-.timeline-time-basis { margin:6px 0 0; color:var(--faint); font-size:10px; line-height:1.5; }
 @media(max-width:900px) { .timeline-filter-controls { gap:6px; } .timeline-multi:last-child .timeline-filter-menu { left:auto; right:0; } .memo-timeline-page .timeline-top-line .memo-search { flex:1; } }

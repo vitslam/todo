@@ -140,7 +140,7 @@ const zh: Record<string, string> = {
   "Ask about this todo": "引用这条待办提问",
   "Add attachments in conversation": "在对话中补充附件",
   Today: "今天",
-  Planned: "计划",
+  Calendar: "日历",
   Anytime: "随时",
   "MY LISTS": "我的清单",
   "New list": "新建清单",
@@ -413,7 +413,7 @@ export default function App() {
   const shortcutHandler = useRef<(id: ShortcutId) => boolean>(() => false);
   const quickTaskInput = useRef<HTMLInputElement>(null);
   const [taskTag, setTaskTag] = useState("");
-  const [taskSort, setTaskSort] = useState("date");
+  const [taskSort, setTaskSort] = useState("priority");
   useEffect(() => { setTaskTag(""); setTaskSort("date"); }, [view]);
   const mac = window.telldo.platform === "darwin";
   const keyHint = (id: ShortcutId) => shortcutLabel(id, mac);
@@ -607,7 +607,7 @@ export default function App() {
     proposal = data?.proposals.find((p) => p.id === proposalId);
   const workspaceRows = rows.filter(({ task }) => !taskTag || task.tags.includes(taskTag)).sort((a, b) => {
     if (taskSort === "title") return a.task.title.localeCompare(b.task.title, isZh ? "zh-CN" : "en");
-    if (taskSort === "priority") return { high: 0, medium: 1, low: 2, none: 3 }[a.task.priority] - { high: 0, medium: 1, low: 2, none: 3 }[b.task.priority];
+    if (taskSort === "priority" && currentList) return { high: 0, medium: 1, low: 2, none: 3 }[a.task.priority] - { high: 0, medium: 1, low: 2, none: 3 }[b.task.priority];
     return 0;
   });
   const activeRows = workspaceRows.filter(({ task }) => task.status !== "done");
@@ -1091,8 +1091,8 @@ export default function App() {
           {[
             ["assistant", "Conversation", Sparkles],
             ["memos", "Timeline", NotebookPen],
+            ["planned", "Calendar", CalendarDays],
             ["today", "Today", Sun],
-            ["planned", "Planned", CalendarDays],
             ["anytime", "Anytime", Layers],
           ].map(([id, label, Icon]) => {
             const I = Icon as typeof Sun;
@@ -1184,7 +1184,7 @@ export default function App() {
                         view === "today"
                           ? "Today"
                           : view === "planned"
-                            ? "Planned"
+                            ? "Calendar"
                             : "Anytime",
                       )}
             </strong>
@@ -1332,7 +1332,7 @@ export default function App() {
                         view === "today"
                           ? "Today"
                           : view === "planned"
-                            ? "Planned"
+                            ? "Calendar"
                             : "Anytime",
                       )}
                 </h1>
@@ -1483,15 +1483,14 @@ export default function App() {
                 </div>
                 {currentList && <div className="workspace-tools">
                   <div className="workspace-filters">
-                    {currentList && availableTags.length > 0 && <select aria-label={isZh ? "筛选标签" : "Filter tags"} value={taskTag} onChange={e => setTaskTag(e.target.value)}>
-                      <option value="">{isZh ? "全部标签" : "All tags"}</option>
-                      {availableTags.map(tag => <option key={tag} value={tag}>#{tag}</option>)}
-                    </select>}
-                    {currentList && <select aria-label={isZh ? "任务排序" : "Sort tasks"} value={taskSort} onChange={e => setTaskSort(e.target.value)}>
-                      <option value="date">{isZh ? "按日期" : "By date"}</option>
-                      <option value="priority">{isZh ? "按优先级" : "By priority"}</option>
-                      <option value="title">{isZh ? "按名称" : "By name"}</option>
-                    </select>}
+                    {availableTags.length > 0 && <DetailSelect variant="toolbar" label={isZh ? "筛选标签" : "Filter tags"} value={taskTag} onChange={setTaskTag}
+                      options={[{value: "", label: isZh ? "全部标签" : "All tags"}, ...availableTags.map(tag => ({value: tag, label: `#${tag}`}))]} />}
+                    <DetailSelect variant="toolbar" label={isZh ? "任务排序" : "Sort tasks"} value={taskSort} onChange={setTaskSort}
+                      options={[
+                        {value: "priority", label: isZh ? "按优先级" : "By priority"},
+                        {value: "date", label: isZh ? "按日期" : "By date"},
+                        {value: "title", label: isZh ? "按名称" : "By name"},
+                      ]} />
                   </div>
                 </div>}
                 <div className="task-list">

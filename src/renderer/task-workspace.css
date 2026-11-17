@@ -25,3 +25,13 @@
 .task-workspace .empty h3 { font-size: 17px; }
 .task-workspace .empty p { font-size: 12px; }
 @media(max-width: 850px) { .task-workspace .task-list .task-date { max-width: 115px; margin-left: 0; white-space: normal; text-align: right; } }
+
+.task-workspace .workspace-filters .detail-choice-toolbar { min-width: 0; }
+.task-workspace .workspace-filters .detail-choice-toolbar .detail-choice-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.task-workspace .workspace-filters .detail-choice-toolbar .detail-choice-trigger { min-height: 30px; max-width: 190px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--secondary); background: transparent; }
+.task-workspace .workspace-filters .detail-choice-toolbar .detail-choice-trigger:hover,
+.task-workspace .workspace-filters .detail-choice-toolbar .detail-choice-trigger[aria-expanded="true"] { background: var(--subtle); color: var(--text); }
+.task-workspace .workspace-filters .detail-choice-toolbar .detail-choice-trigger:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.detail-choice-toolbar .detail-choice-dot, .detail-choice-toolbar-menu .detail-choice-dot { display: none; }
+.detail-choice-toolbar .detail-choice-value { min-width: 0; }
+.detail-choice-toolbar-menu { padding: 5px; border-radius: 9px; box-shadow: 0 8px 28px var(--shadow); }

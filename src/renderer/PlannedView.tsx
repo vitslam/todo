@@ -411,7 +411,7 @@ export default function PlannedView({
   return (
     <section
       className="planned-view"
-      aria-label={text("计划日期视图", "Planned dates")}
+      aria-label={text("日历", "Calendar")}
     >
       <div className="calendar-toolbar">
         <div className="calendar-navigation">
