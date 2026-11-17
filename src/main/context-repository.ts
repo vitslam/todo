@@ -16,9 +16,13 @@ export interface ContextQueryResult {
     keywords?: string;
     status?: string;
     list_id?: string;
+    priority?: Task["priority"];
+    min_priority?: Task["priority"];
     from?: string;
     to?: string;
   };
+  priorityCounts?: Record<Task["priority"], number>;
+  taskIds?: string[];
   total: number;
   returned: number;
   limit: number;
@@ -87,7 +91,7 @@ const queryTerms = (query: SearchContextQuery) =>
   query.keywords?.trim().split(/\s+/).filter(Boolean).slice(0, 8) || [];
 function filters(query: SearchContextQuery): ContextQueryResult["filters"] {
   return Object.fromEntries(
-    ["keywords", "status", "list_id", "from", "to"]
+    ["keywords", "status", "list_id", "priority", "min_priority", "from", "to"]
       .filter((key) => (query as any)[key] !== undefined)
       .map((key) => [key, (query as any)[key]]),
   );
@@ -212,6 +216,14 @@ export class ContextRepository {
       conditions.push("t.list_id=:listId");
       params.listId = query.list_id;
     }
+    if (query.priority) {
+      conditions.push("t.priority=:priority");
+      params.priority = query.priority;
+    }
+    if (query.min_priority) {
+      conditions.push("CASE t.priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END >= :minPriority");
+      params.minPriority = {low: 1, medium: 2, high: 3}[query.min_priority];
+    }
     queryTerms(query).forEach((term, index) => {
       const key = `term${index}`;
       params[key] = term.toLocaleLowerCase();
@@ -271,24 +283,29 @@ export class ContextRepository {
         .prepare(`SELECT COUNT(*) AS n FROM tasks t WHERE ${condition}`)
         .get(params)!.n,
     );
+    const priorityCounts: Record<Task["priority"], number> = {none: 0, low: 0, medium: 0, high: 0};
+    for (const row of this.service.db.prepare(`SELECT t.priority,COUNT(*) AS n FROM tasks t WHERE ${condition} GROUP BY t.priority`).all(params))
+      priorityCounts[row.priority as Task["priority"]] = Number(row.n);
+    const order = query.priority || query.min_priority
+      ? "CASE t.priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC,"
+      : "";
     const ids = (
       this.service.db
         .prepare(
-          `SELECT t.id FROM tasks t WHERE ${condition} ORDER BY t.created_at DESC,t.id DESC LIMIT :limit OFFSET :offset`,
+          `SELECT t.id FROM tasks t WHERE ${condition} ORDER BY ${order}t.created_at DESC,t.id DESC LIMIT :limit OFFSET :offset`,
         )
         .all(params) as { id: string }[]
     ).map((row) => row.id);
     const tasks = this.boundedTasks(ids),
       rules = this.rules(ids);
     return {
-      queryResult: page(
-        query,
-        total,
-        tasks.length,
-        Number(params.limit),
-        "Matching task records only; recurring templates count once. Notes/titles are bounded excerpts.",
-        tasks.some((t) => t.notes.endsWith("…") || t.title.endsWith("…")),
-      ),
+      queryResult: {
+        ...page(query, total, tasks.length, Number(params.limit),
+          "Matching task records only; recurring templates count once. Notes/titles are bounded excerpts.",
+          tasks.some(t => t.notes.endsWith("…") || t.title.endsWith("…"))),
+        priorityCounts,
+        taskIds: ids,
+      },
       tasks,
       readOnlyRecurrences: {
         total: rules.length,

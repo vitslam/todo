@@ -3,7 +3,13 @@
   "title": "Telldo response and bounded context request",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "summary", "idempotency_key", "risk", "actions"],
+  "required": [
+    "version",
+    "summary",
+    "idempotency_key",
+    "risk",
+    "actions"
+  ],
   "properties": {
     "version": {
       "type": "integer",
@@ -21,7 +27,10 @@
     },
     "risk": {
       "type": "string",
-      "enum": ["low", "high"]
+      "enum": [
+        "low",
+        "high"
+      ]
     },
     "actions": {
       "type": "array",
@@ -94,12 +103,15 @@
           },
           "patch": {
             "type": "array",
-            "description": "Changed fields only. create_list accepts name and optional color only. Task actions accept task fields only; list_id may reference an earlier create_list temp_id. Empty array for complete, uncomplete or delete. Null explicitly clears nullable task fields. create_recurring combines task fields with rrule, dtstart, tzid, until or count. RRULE contains only the repeat pattern; end limits use separate until/count fields. request_context is a bounded host read, never a mutation. Its patch uses entity plus query filters (keywords/status/list_id/from/to/limit/offset), or entity=record with kind and a supplied record id. Never mix it with other actions.",
+            "description": "Changed fields only. create_list accepts name and optional color only. Task actions accept task fields only; list_id may reference an earlier create_list temp_id. Empty array for complete, uncomplete or delete. Null explicitly clears nullable task fields. create_recurring combines task fields with rrule, dtstart, tzid, until or count. RRULE contains only the repeat pattern; end limits use separate until/count fields. request_context is a bounded host read, never a mutation. Its patch uses entity plus query filters (keywords/status/list_id/priority/min_priority/from/to/limit/offset), or entity=record with kind and a supplied record id. Never mix it with other actions.",
             "maxItems": 24,
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["key", "value"],
+              "required": [
+                "key",
+                "value"
+              ],
               "properties": {
                 "key": {
                   "type": "string",
@@ -135,7 +147,8 @@
                     "limit",
                     "offset",
                     "kind",
-                    "id"
+                    "id",
+                    "min_priority"
                   ]
                 },
                 "value": {

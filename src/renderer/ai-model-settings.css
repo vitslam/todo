@@ -1,17 +1,19 @@
 .ai-model-settings {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
-.ai-model-heading {
+.ai-model-heading,
+.ai-model-heading-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
+}
+.ai-model-heading {
+  justify-content: space-between;
 }
 .settings-page .ai-model-heading h4 {
   margin: 0;
@@ -20,72 +22,110 @@
   color: var(--text);
 }
 .settings-page .ai-model-heading button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  border: 0;
+  gap: 6px;
   padding: 3px 0;
-  font-size: 11px;
+  border: 0;
   background: transparent;
   color: var(--secondary);
-}
-.ai-model-settings > label,
-.ai-model-settings .form-grid label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
   font-size: 11px;
-  font-weight: 400;
-  color: var(--secondary);
 }
-.ai-model-settings select,
-.ai-model-settings > input {
-  width: 100%;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  font-size: 12px;
-}
-.ai-model-settings .form-grid {
-  gap: 12px;
-}
-.ai-model-note,
 .ai-model-error {
-  margin: 0;
   color: var(--faint);
   font-size: 10px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
 }
-.ai-model-error {
+.ai-model-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px;
+}
+.ai-model-settings .detail-choice-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+.ai-model-settings .detail-choice-label {
+  font-size: 11px;
+  line-height: 16px;
   color: var(--secondary);
 }
-
-.ai-fast-control {
+.ai-model-settings .detail-choice-trigger,
+.settings-page .ai-model-custom {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+}
+.ai-model-settings .detail-choice-trigger {
+  gap: 10px;
+  text-align: left;
+}
+.ai-model-settings .detail-choice-trigger:hover,
+.ai-model-settings .detail-choice-trigger[aria-expanded="true"] {
+  background: var(--subtle);
+}
+.ai-model-settings .detail-choice-trigger:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.ai-model-settings .detail-choice-value {
+  flex: 1;
+  max-width: none;
+  min-width: 0;
+}
+.ai-model-settings .detail-choice-dot,
+.detail-choice-field-menu .detail-choice-dot {
+  display: none;
+}
+.ai-model-settings .detail-choice-trigger > svg {
+  flex-shrink: 0;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+}
+.detail-choice-field-menu {
+  padding: 5px;
+  border-radius: 9px;
+  box-shadow: 0 8px 28px var(--shadow);
+}
+.detail-choice-field-menu .detail-choice-option {
+  min-height: 34px;
+  padding: 8px 10px;
+}
+.detail-choice-field-menu .detail-choice-option > span:nth-child(2) {
+  min-width: 0;
+}
+.settings-page .ai-fast-toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  justify-content: flex-end;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 38px;
+  margin: 0;
+  padding: 0;
   color: var(--text);
   font-size: 12px;
+  font-weight: 400;
   cursor: pointer;
 }
-.settings-page .ai-fast-control input[role="switch"] {
+.settings-page .ai-fast-toggle input[role="switch"] {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
   flex: 0 0 30px;
   width: 30px;
   height: 18px;
-  min-height: 0;
+  min-height: 18px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -93,7 +133,7 @@
   background: var(--border);
   cursor: pointer;
 }
-.ai-fast-control input[role="switch"]::after {
+.ai-fast-toggle input[role="switch"]::after {
   content: "";
   position: absolute;
   left: 2px;
@@ -104,17 +144,17 @@
   background: #fff;
   box-shadow: 0 1px 2px #0002;
 }
-.settings-page .ai-fast-control input[role="switch"]:checked {
+.settings-page .ai-fast-toggle input[role="switch"]:checked {
   background: var(--brand);
 }
-.ai-fast-control input[role="switch"]:checked::after {
+.ai-fast-toggle input[role="switch"]:checked::after {
   transform: translateX(12px);
 }
-.ai-fast-control input[role="switch"]:focus-visible {
+.ai-fast-toggle input[role="switch"]:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
-.ai-fast-control input[role="switch"]:disabled {
-  opacity: .35;
+.ai-fast-toggle input[role="switch"]:disabled {
+  opacity: 0.35;
   cursor: default;
 }

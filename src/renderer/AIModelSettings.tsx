@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { Settings } from "../shared/types";
 import type { AIModelOption } from "../shared/ai-model-settings";
+import DetailSelect from "./DetailSelect";
 import "./ai-model-settings.css";
+
 const connection = (s: Settings) =>
   JSON.stringify([
     s.aiTransport,
@@ -14,6 +16,7 @@ const connection = (s: Settings) =>
     s.sshRunnerPath,
     s.sshProxyUrl,
   ]);
+
 export default function AIModelSettings({
   draft,
   saved,
@@ -28,12 +31,12 @@ export default function AIModelSettings({
   enabled: boolean;
 }) {
   const t = (zh: string, en: string) => (isZh ? zh : en);
-  const [models, setModels] = useState<AIModelOption[]>([]),
-    [loading, setLoading] = useState(false),
-    [error, setError] = useState(""),
-    [manual, setManual] = useState(false);
-  const generation = useRef(0),
-    connected = connection(draft) === connection(saved);
+  const [models, setModels] = useState<AIModelOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [manual, setManual] = useState(false);
+  const generation = useRef(0);
+  const connected = connection(draft) === connection(saved);
   async function load() {
     const id = ++generation.current;
     setLoading(true);
@@ -59,9 +62,10 @@ export default function AIModelSettings({
       generation.current++;
     };
   }, [enabled, connection(saved), connected]);
-  const model = models.find((m) =>
-    draft.aiModel ? m.model === draft.aiModel : m.isDefault,
-  );
+  const defaultModel = models.find((m) => m.isDefault);
+  const model = draft.aiModel
+    ? models.find((m) => m.model === draft.aiModel)
+    : defaultModel;
   const efforts = model?.efforts.length
     ? model.efforts
     : ["low", "medium", "high", "xhigh", "max", "ultra"];
@@ -76,67 +80,103 @@ export default function AIModelSettings({
         max: "最高",
         ultra: "极高",
       }
-    : {};
+    : {
+        none: "None",
+        minimal: "Minimal",
+        low: "Low",
+        medium: "Medium",
+        high: "High",
+        xhigh: "Very high",
+        max: "Max",
+        ultra: "Ultra",
+      };
+  const modelOptions = [
+    {
+      value: "",
+      label:
+        t("跟随 Codex 默认", "Codex default") +
+        (defaultModel ? ` · ${defaultModel.name}` : ""),
+    },
+    ...models.map((m) => ({ value: m.model, label: m.name })),
+    ...(draft.aiModel && !models.some((m) => m.model === draft.aiModel)
+      ? [{ value: draft.aiModel, label: draft.aiModel }]
+      : []),
+    { value: "__manual", label: t("手动输入模型 ID…", "Enter model ID…") },
+  ];
+  const effortOptions = [
+    {
+      value: "",
+      label:
+        t("跟随模型默认", "Model default") +
+        (model?.defaultEffort
+          ? ` · ${effortNames[model.defaultEffort] || model.defaultEffort}`
+          : ""),
+    },
+    ...efforts.map((e) => ({ value: e, label: effortNames[e] || e })),
+    ...(draft.aiReasoningEffort && !efforts.includes(draft.aiReasoningEffort)
+      ? [
+          {
+            value: draft.aiReasoningEffort,
+            label:
+              effortNames[draft.aiReasoningEffort] || draft.aiReasoningEffort,
+          },
+        ]
+      : []),
+  ];
   return (
     <section className="ai-model-settings">
       <div className="ai-model-heading">
         <h4>{t("模型与推理", "Model & reasoning")}</h4>
-        <button
-          type="button"
-          disabled={loading || !connected}
-          onClick={() => void load()}
-          aria-label={t("刷新模型列表", "Refresh models")}
-        >
-          <RefreshCw size={12} className={loading ? "spin" : ""} />
-          {loading ? t("读取中…", "Loading…") : t("刷新", "Refresh")}
-        </button>
-      </div>
-      <label>
-        {t("模型型号", "Model")}
-        <select
-          aria-label={t("模型型号", "Model")}
-          value={manual ? "__manual" : draft.aiModel}
-          onChange={(e) => {
-            if (e.target.value === "__manual") {
-              setManual(true);
-              return;
-            }
-            setManual(false);
-            const next = models.find((m) =>
-              e.target.value ? m.model === e.target.value : m.isDefault,
-            );
-            change({
-              ...draft,
-              aiModel: e.target.value,
-              aiReasoningEffort: "",
-              aiFastMode:
-                next && !next.fast && draft.aiFastMode === "on"
-                  ? "off"
-                  : draft.aiFastMode,
-            });
-          }}
-        >
-          <option value="">
-            {t("跟随 Codex 默认", "Codex default")}
-            {models.find((m) => m.isDefault)
-              ? ` · ${models.find((m) => m.isDefault)!.name}`
-              : ""}
-          </option>
-          {models.map((m) => (
-            <option key={m.model} value={m.model}>
-              {m.name}
-            </option>
-          ))}
-          {draft.aiModel && !models.some((m) => m.model === draft.aiModel) && (
-            <option value={draft.aiModel}>{draft.aiModel}</option>
+        <div className="ai-model-heading-actions">
+          {error && (
+            <span className="ai-model-error" role="status" title={error}>
+              {t("暂无法读取模型", "Models unavailable")}
+            </span>
           )}
-          <option value="__manual">
-            {t("手动输入模型 ID…", "Enter model ID…")}
-          </option>
-        </select>
-      </label>
+          <button
+            type="button"
+            disabled={loading || !connected}
+            onClick={() => void load()}
+            title={
+              !connected
+                ? t("先保存连接设置", "Save the connection settings first")
+                : undefined
+            }
+            aria-label={t("刷新模型列表", "Refresh models")}
+          >
+            <RefreshCw size={13} className={loading ? "spin" : ""} />
+            {loading ? t("读取中…", "Loading…") : t("刷新", "Refresh")}
+          </button>
+        </div>
+      </div>
+      <DetailSelect
+        variant="field"
+        label={t("模型型号", "Model")}
+        value={manual ? "__manual" : draft.aiModel}
+        options={modelOptions}
+        onChange={(value) => {
+          if (value === "__manual") {
+            setManual(true);
+            return;
+          }
+          setManual(false);
+          const next = value
+            ? models.find((m) => m.model === value)
+            : defaultModel;
+          change({
+            ...draft,
+            aiModel: value,
+            aiReasoningEffort: "",
+            aiFastMode:
+              next && !next.fast && draft.aiFastMode === "on"
+                ? "off"
+                : draft.aiFastMode,
+          });
+        }}
+      />
       {manual && (
         <input
+          className="ai-model-custom"
           aria-label={t("模型 ID", "Model ID")}
           maxLength={200}
           placeholder="model-id"
@@ -150,87 +190,35 @@ export default function AIModelSettings({
           }
         />
       )}
-      <div className="form-grid">
-        <label>
-          {t("思考程度", "Reasoning effort")}
-          <select
-            aria-label={t("思考程度", "Reasoning effort")}
-            value={draft.aiReasoningEffort}
+      <div className="ai-model-options">
+        <DetailSelect
+          variant="field"
+          label={t("思考程度", "Reasoning effort")}
+          value={draft.aiReasoningEffort}
+          options={effortOptions}
+          onChange={(value) => change({ ...draft, aiReasoningEffort: value })}
+        />
+        <label
+          className="ai-fast-toggle"
+          title={
+            model && !model.fast
+              ? t("此模型不支持 FAST", "FAST is unavailable for this model")
+              : undefined
+          }
+        >
+          <span>FAST</span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="FAST"
+            checked={draft.aiFastMode === "on"}
+            disabled={!!model && !model.fast && draft.aiFastMode !== "on"}
             onChange={(e) =>
-              change({ ...draft, aiReasoningEffort: e.target.value })
+              change({ ...draft, aiFastMode: e.target.checked ? "on" : "off" })
             }
-          >
-            <option value="">
-              {t("跟随模型默认", "Model default")}
-              {model?.defaultEffort
-                ? ` · ${effortNames[model.defaultEffort] || model.defaultEffort}`
-                : ""}
-            </option>
-            {efforts.map((e) => (
-              <option key={e} value={e}>
-                {effortNames[e] || e}
-              </option>
-            ))}
-            {draft.aiReasoningEffort &&
-              !efforts.includes(draft.aiReasoningEffort) && (
-                <option value={draft.aiReasoningEffort}>
-                  {draft.aiReasoningEffort}
-                </option>
-              )}
-          </select>
-        </label>
-        <label>
-          {t("FAST 模式", "FAST mode")}
-          <span className="ai-fast-control">
-            <span>
-              {model && !model.fast
-                ? t("此模型不支持", "Unsupported by this model")
-                : draft.aiFastMode === "on"
-                  ? t("已开启", "On")
-                  : t("已关闭", "Off")}
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={t("FAST 模式", "FAST mode")}
-              checked={draft.aiFastMode === "on"}
-              disabled={!!model && !model.fast && draft.aiFastMode !== "on"}
-              onChange={(e) =>
-                change({ ...draft, aiFastMode: e.target.checked ? "on" : "off" })
-              }
-            />
-          </span>
+          />
         </label>
       </div>
-      <p className="ai-model-note">
-        {t(
-          "保存后用于后续 AI 请求。本机和 SSH 均生效。",
-          "Applies to subsequent AI requests, locally and over SSH.",
-        )}
-        {draft.aiFastMode === "on"
-          ? t(
-              " FAST 优先处理，可能增加额度消耗。",
-              " FAST uses priority processing and may increase usage.",
-            )
-          : ""}
-      </p>
-      {!connected && (
-        <p className="ai-model-note">
-          {t(
-            "先保存连接设置，再刷新此连接的模型列表。",
-            "Save the connection settings before refreshing its model list.",
-          )}
-        </p>
-      )}
-      {error && (
-        <p className="ai-model-error" role="status">
-          {error}{" "}
-          {t(
-            "可刷新重试，或手动输入模型 ID。",
-            "Retry or enter a model ID manually.",
-          )}
-        </p>
-      )}
     </section>
   );
 }

@@ -202,6 +202,10 @@ export function conversationContext(context: Record<string, unknown>) {
             ...(["todo", "done", "all"].includes(String(filters.status))
               ? { status: filters.status }
               : {}),
+            ...(["none", "low", "medium", "high"].includes(String(filters.priority))
+              ? {priority: filters.priority} : {}),
+            ...(["low", "medium", "high"].includes(String(filters.min_priority))
+              ? {min_priority: filters.min_priority} : {}),
             ...(typeof filters.list_id === "string"
               ? { list_id: boundedText(filters.list_id, 200) }
               : {}),
@@ -218,6 +222,10 @@ export function conversationContext(context: Record<string, unknown>) {
               ? { id: boundedText(filters.id, 200) }
               : {}),
           },
+          ...(rawResult.entity === "tasks" && rawResult.priorityCounts && typeof rawResult.priorityCounts === "object"
+            ? {priorityCounts: Object.fromEntries(["none", "low", "medium", "high"].map(priority => [priority, count((rawResult.priorityCounts as Record<string, unknown>)[priority]) ?? 0]))} : {}),
+          ...(Array.isArray(rawResult.taskIds)
+            ? {taskIds: rawResult.taskIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200).slice(0, 30)} : {}),
           total: count(rawResult.total)!,
           returned: count(rawResult.returned, 30)!,
           ...(count(rawResult.limit, 30) !== undefined

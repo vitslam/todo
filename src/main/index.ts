@@ -946,6 +946,11 @@ async function dispatch(method: string, args: any[]) {
                 retrieved.readOnlySchedule as
                   { instances?: ContextScheduleItem[] } | undefined
               )?.instances || [],
+              {
+                summary: response.summary,
+                taskIds: response.actions.flatMap(action => action.target_id ? [action.target_id] : []),
+                references: [...knownRefs.values()].filter(ref => referencedRecords.some(record => record.kind === ref.kind && record.id === ref.id)),
+              },
             ),
             captureId: currentCapture?.id,
             attachments: currentCapture?.attachments.map(

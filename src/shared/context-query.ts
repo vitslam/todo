@@ -13,6 +13,8 @@ const search = z
     keywords: z.string().trim().max(200).optional(),
     status: z.enum(["todo", "done", "all"]).optional(),
     list_id: z.string().min(1).max(200).optional(),
+    priority: z.enum(["none", "low", "medium", "high"]).optional(),
+    min_priority: z.enum(["low", "medium", "high"]).optional(),
     from: day.optional(),
     to: day.optional(),
     limit: z.number().int().min(1).max(30).optional(),
@@ -20,6 +22,10 @@ const search = z
   })
   .strict()
   .superRefine((query, ctx) => {
+    if (query.priority && query.min_priority)
+      ctx.addIssue({code: "custom", message: "Use either priority or min_priority"});
+    if (query.entity === "memos" && (query.priority || query.min_priority))
+      ctx.addIssue({code: "custom", message: "Priority filters apply to tasks and schedules only"});
     if (query.from && query.to && query.from > query.to)
       ctx.addIssue({ code: "custom", message: "Query date range is reversed" });
     if (query.entity === "schedule") {

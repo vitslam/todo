@@ -18,7 +18,23 @@ export function chatSources(
   lists: Pick<List, "id" | "name">[],
   attachments: (id: string) => MemoAttachment[],
   schedule: ContextScheduleItem[] = [],
+  selection?: {summary: string; taskIds?: string[]; references?: {kind: "task" | "memo"; id: string}[]},
 ): ChatSource[] {
+  // Retrieved candidates are not automatically sources for the final answer.
+  if (selection) {
+    const normalized = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const summary = normalized(selection.summary);
+    const relevant = (kind: "task" | "memo", id: string, title: string) =>
+      (kind === "task" && selection.taskIds?.includes(id)) ||
+      selection.references?.some(ref => ref.kind === kind && ref.id === id) ||
+      (normalized(title).length > 0 && summary.includes(normalized(title)));
+    tasks = tasks.filter(task => relevant("task", task.id, task.title));
+    records = records.filter(record => relevant("memo", record.id, record.title));
+    schedule = schedule.filter(item => relevant("task", item.task_id, item.title));
+    const position = (title: string) => { const at = summary.indexOf(normalized(title)); return at < 0 ? Number.MAX_SAFE_INTEGER : at; };
+    tasks.sort((a, b) => position(a.title) - position(b.title));
+    records.sort((a, b) => position(a.title) - position(b.title));
+  }
   const files = (values: unknown[]): NonNullable<ChatSource["attachments"]> =>
     values.slice(0, 3).flatMap((value) => {
       if (!value || typeof value !== "object") return [];

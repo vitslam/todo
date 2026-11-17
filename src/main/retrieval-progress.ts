@@ -26,6 +26,11 @@ export function searchProgress(
         ? { todo: "未完成", done: "已完成", all: "全部状态" }[query.status]
         : `Status: ${query.status}`,
     );
+  if (query.priority || query.min_priority) {
+    const priority = query.priority || query.min_priority!;
+    const name = chinese ? {none: "无", low: "低", medium: "中", high: "高"}[priority] : priority;
+    scope.push(chinese ? `优先级：${name}${query.min_priority ? "及以上" : ""}` : `Priority: ${name}${query.min_priority ? " or higher" : ""}`);
+  }
   if (query.list_id)
     scope.push(listName || (chinese ? "指定清单" : "Selected list"));
   if (query.from || query.to)

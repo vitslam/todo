@@ -5,8 +5,9 @@ import { isTopmostOverlay } from "./DetailCardModal";
 import "./detail-select.css";
 
 interface Choice { value: string; label: string; color?: string }
-export default function DetailSelect({ label, value, options, onChange }: {
+export default function DetailSelect({ label, value, options, onChange, variant = "inline" }: {
   label: string; value: string; options: Choice[]; onChange: (value: string) => void;
+  variant?: "inline" | "field";
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -30,7 +31,7 @@ export default function DetailSelect({ label, value, options, onChange }: {
     function place() {
       const rect = trigger.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = Math.min(240, window.innerWidth - 24);
+      const width = Math.min(variant === "field" ? Math.max(200, rect.width) : 240, window.innerWidth - 24);
       const height = Math.min(options.length * 32 + 10, 250, window.innerHeight - 24);
       const top = rect.bottom + height + 12 <= window.innerHeight ? rect.bottom + 6 : Math.max(12, rect.top - height - 6);
       setPosition({ left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), top, width });
@@ -51,7 +52,7 @@ export default function DetailSelect({ label, value, options, onChange }: {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, options.length]);
+  }, [open, options.length, variant]);
   function move(index: number) {
     const next = (index + options.length) % options.length;
     setActive(next);
@@ -59,7 +60,7 @@ export default function DetailSelect({ label, value, options, onChange }: {
     option?.focus();
     option?.scrollIntoView({ block: "nearest" });
   }
-  return <div className="detail-choice">
+  return <div className={`detail-choice ${variant === "field" ? "detail-choice-field" : ""}`}>
     <span className="detail-choice-label" id={`${id}-label`}>{label}</span>
     <button ref={trigger} type="button" className="detail-choice-trigger" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-menu` : undefined} aria-labelledby={`${id}-label ${id}-value`}
       onClick={() => open ? dismiss() : show()}
@@ -68,7 +69,7 @@ export default function DetailSelect({ label, value, options, onChange }: {
       <span className="detail-choice-value" id={`${id}-value`}>{selected?.label || value}</span><ChevronDown size={12} />
     </button>
     {open && createPortal(<div className="overlay detail-choice-overlay" onPointerDown={event => { if (event.target === event.currentTarget) dismiss(); }}>
-      <div ref={menu} className="detail-choice-menu" id={`${id}-menu`} role="listbox" aria-labelledby={`${id}-label`} style={position}
+      <div ref={menu} className={`detail-choice-menu ${variant === "field" ? "detail-choice-field-menu" : ""}`} id={`${id}-menu`} role="listbox" aria-labelledby={`${id}-label`} style={position}
         onKeyDown={event => {
           if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
             event.preventDefault();
