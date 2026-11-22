@@ -49,6 +49,19 @@ describe("local conversation history", () => {
     expect(session.messages[1].activities?.[0]).toMatchObject({ status: "completed", text: "我先查看附件。" });
     expect(session.messages[1].activities?.[0]).not.toHaveProperty("rawReasoning");
   });
+  it("persists card-only replies and indexes the task title in their preview", () => {
+    const history = open(), id = randomUUID();
+    const source = {
+      kind: "task", id: "task-1", title: "Review video loading",
+      tags: ["Labelx"], priority: "high", reminderAt: "2026-11-19T10:00:00.000Z",
+    };
+    history.save(id, [
+      { id: "u", role: "user", content: "Create a task" },
+      { id: "a", role: "assistant", content: "", sources: [source], state: "completed" },
+    ]);
+    expect(history.load(id)?.messages[1]).toMatchObject({ content: "", sources: [source] });
+    expect(history.list({ query: "Review video" }).total).toBe(1);
+  });
   it("paginates summaries without message bodies and treats search as literal text", () => {
     const history = open();
     for (let i = 0; i < 53; i++) history.save(randomUUID(), [{ id: "u", role: "user", content: `对话 ${i}` }]);

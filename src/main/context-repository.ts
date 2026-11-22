@@ -11,7 +11,7 @@ import type { TaskService } from "./task-service";
 import type { MemoService } from "./memo-service";
 
 export interface ContextQueryResult {
-  entity: "tasks" | "memos" | "schedule";
+  entity: SearchContextQuery["entity"];
   filters: {
     keywords?: string;
     status?: string;
@@ -65,9 +65,15 @@ export interface ContextScheduleItem {
   series_id?: string;
   occurrence_key?: string;
 }
+export interface ContextTag {
+  name: string;
+  taskCount: number;
+  todoCount: number;
+}
 export interface ContextResult {
   queryResult: ContextQueryResult;
   tasks?: Task[];
+  tagSearchResults?: ContextTag[];
   memoInventory?: { total: number; included: number };
   memoSearchResults?: ContextMemo[];
   readOnlyRecurrences?: {
@@ -89,6 +95,7 @@ const cut = (text: string, max: number) =>
   text.length > max ? text.slice(0, max) + "…" : text;
 const queryTerms = (query: SearchContextQuery) =>
   query.keywords?.trim().split(/\s+/).filter(Boolean).slice(0, 8) || [];
+const tagKey = (name: string) => name.normalize("NFKC").trim().toLowerCase();
 function filters(query: SearchContextQuery): ContextQueryResult["filters"] {
   return Object.fromEntries(
     ["keywords", "status", "list_id", "priority", "min_priority", "from", "to"]
@@ -127,6 +134,9 @@ export class ContextRepository {
     private readonly getZone: () => string = () =>
       Intl.DateTimeFormat().resolvedOptions().timeZone,
   ) {
+    service.db.function("telldo_context_tag_key", (name: unknown) =>
+      typeof name === "string" ? tagKey(name) : null,
+    );
     service.db.function("telldo_context_day", (iso: unknown, zone: unknown) => {
       if (typeof iso !== "string" || typeof zone !== "string") return null;
       return DateTime.fromISO(iso, { setZone: true }).setZone(zone).toISODate();
@@ -178,7 +188,7 @@ export class ContextRepository {
       total: Number(
         this.memos.db
           .prepare(
-            "SELECT COUNT(*) AS n FROM memos WHERE staged=0 AND deleted_at IS NULL",
+            "SELECT COUNT(*) AS n FROM memos WHERE staged=0 AND deleted_at IS NULL AND capture_kind='memo'",
           )
           .get()!.n,
       ),
@@ -200,7 +210,48 @@ export class ContextRepository {
       throw Error("Record references must be resolved explicitly by the host");
     if (query.entity === "tasks") return this.tasks(query);
     if (query.entity === "memos") return this.memoPage(query);
+    if (query.entity === "tags") return this.tags(query);
     return this.schedule(query);
+  }
+  private tags(query: SearchContextQuery): ContextResult {
+    const limit = query.limit ?? 12;
+    const params: Parameters = {};
+    const conditions = ["t.deleted_at IS NULL", "l.archived_at IS NULL"];
+    if (query.list_id) {
+      conditions.push("t.list_id=:listId");
+      params.listId = query.list_id;
+    }
+    const exact = tagKey(query.keywords ?? "");
+    if (exact) {
+      conditions.push("instr(telldo_context_tag_key(g.name), :keyword)>0");
+      params.keyword = exact;
+    }
+    const matching = `WITH matching AS (
+      SELECT g.name, telldo_context_tag_key(g.name) AS tag_key,
+        COUNT(*) AS taskCount, SUM(t.status='todo') AS todoCount
+      FROM tags g
+      JOIN task_tags tt ON tt.tag_id=g.id
+      JOIN tasks t ON t.id=tt.task_id
+      JOIN lists l ON l.id=t.list_id
+      WHERE ${conditions.join(" AND ")}
+      GROUP BY g.id
+    )`;
+    const db = this.service.db;
+    const total = Number(
+      db.prepare(matching + " SELECT COUNT(*) AS total FROM matching")
+        .get(params)!.total,
+    );
+    const rows = db.prepare(matching + `
+      SELECT name, taskCount, todoCount FROM matching
+      ORDER BY CASE WHEN tag_key=:exact THEN 0 ELSE 1 END,
+        todoCount DESC, taskCount DESC, tag_key, name
+      LIMIT :limit OFFSET :offset
+    `).all({ ...params, exact, limit, offset: query.offset ?? 0 }) as ContextTag[];
+    return {
+      queryResult: page(query, total, rows.length, limit,
+        "Stored tags in use on non-deleted tasks in active lists. Counts reflect the selected list scope."),
+      tagSearchResults: rows,
+    };
   }
   private taskConditions(
     query: SearchContextQuery,
@@ -319,7 +370,7 @@ export class ContextRepository {
       throw Error("Task status filters do not apply to retained records");
     const limit = Math.min(query.limit || 4, 6),
       params: Parameters = { limit, offset: query.offset || 0 };
-    const where = ["m.staged=0", "m.deleted_at IS NULL"];
+    const where = ["m.staged=0", "m.deleted_at IS NULL", "m.capture_kind='memo'"];
     if (query.list_id) {
       where.push("m.list_id=:listId");
       params.listId = query.list_id;

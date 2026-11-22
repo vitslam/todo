@@ -1,5 +1,5 @@
 import type { ContextQuery } from "./context-query";
-import type { MemoAttachment } from "./memo";
+import type { MemoAttachment, TaskNoteImagePosition } from "./memo";
 export type Priority = "none" | "low" | "medium" | "high";
 export type View = "today" | "planned" | "anytime" | string;
 export interface List {
@@ -17,6 +17,8 @@ export interface Tag {
 }
 export interface Task {
   attachments?: MemoAttachment[];
+  latestActivityAt?: string;
+  noteImages?: TaskNoteImagePosition[];
   id: string;
   list_id: string;
   parent_id: string | null;
@@ -144,19 +146,11 @@ export interface ProposalInput {
   risk: "low" | "high";
   actions: ProposalAction[];
 }
-/** A capture response never enters the task mutation/confirmation pipeline. */
-export interface MemoCapture {
-  tempId: string;
-  title?: string;
-  text: string;
-  summary?: string;
-  listId?: string;
-  attachmentIds?: string[];
-}
 export interface AIResponse extends ProposalInput {
+  awaitingReply?: boolean;
+  replyOptions?: string[];
   /** A host-side bounded read request; never a mutation proposal. */
   query?: ContextQuery;
-  memo?: MemoCapture;
   assetAssignments?: { actionIndex: number; attachmentIds: string[] }[];
 }
 export interface Proposal extends ProposalInput {

@@ -11,8 +11,8 @@ export function searchProgress(
   listName?: string,
 ): AIActivity {
   const entity = chinese
-    ? { tasks: "任务", memos: "资料", schedule: "日程" }[query.entity]
-    : { tasks: "tasks", memos: "records", schedule: "schedule" }[query.entity];
+    ? { tasks: "任务", memos: "资料", schedule: "日程", tags: "标签" }[query.entity]
+    : { tasks: "tasks", memos: "records", schedule: "schedule", tags: "tags" }[query.entity];
   const scope: string[] = [];
   if (query.keywords)
     scope.push(
@@ -36,7 +36,9 @@ export function searchProgress(
   if (query.from || query.to)
     scope.push(`${query.from || "…"} — ${query.to || "…"}`);
   if (!scope.length)
-    scope.push(chinese ? "未限定关键词或日期" : "No keyword or date filter");
+    scope.push(query.entity === "tags"
+      ? (chinese ? "全部清单" : "All lists")
+      : (chinese ? "未限定关键词或日期" : "No keyword or date filter"));
   if (result) {
     scope.push(
       chinese

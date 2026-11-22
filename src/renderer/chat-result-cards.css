@@ -1,3 +1,37 @@
+.conversation-reply-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  max-width: 660px;
+  margin: 10px 0 4px;
+}
+.conversation-reply-options button {
+  min-height: 31px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.conversation-reply-options button:not(:disabled):hover {
+  background: var(--hover);
+}
+.conversation-reply-options .conversation-reply-option {
+  color: var(--text);
+}
+.conversation-reply-options .conversation-reply-custom {
+  border-color: transparent;
+  color: var(--secondary);
+}
+.conversation-reply-custom svg {
+  flex-shrink: 0;
+}
+
 /* Retrieved records stay readable inside the answer, with a quiet source link. */
 .chat-result-cards {
   display: flex;

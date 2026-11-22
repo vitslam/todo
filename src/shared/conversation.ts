@@ -10,6 +10,10 @@ export interface ChatSource {
   dueAt?: string;
   timeZone?: string;
   createdAt?: string;
+  completedAt?: string;
+  priority?: "none" | "low" | "medium" | "high";
+  tags?: string[];
+  reminderAt?: string;
   attachments?: {
     id: string;
     name: string;
@@ -30,10 +34,12 @@ export interface ChatMessage {
   error?: boolean;
 }
 export interface ChatReply {
+  awaitingReply?: boolean;
+  replyOptions?: string[];
   sources?: ChatSource[];
   appliedProposalIds?: string[];
   activities?: AIActivity[];
-  kind: "answer" | "proposal" | "memo";
+  kind: "answer" | "proposal";
   memoId?: string;
   memoIds?: string[];
   message: string;
@@ -182,13 +188,25 @@ export function conversationContext(context: Record<string, unknown>) {
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0
       ? Math.min(value, max)
       : undefined;
+  const tagSearchResults = Array.isArray(context.tagSearchResults)
+    ? context.tagSearchResults.slice(0, 30).flatMap((item: unknown) => {
+        if (!item || typeof item !== "object") return [];
+        const { name, taskCount, todoCount } = item as Record<string, unknown>;
+        const total = count(taskCount);
+        const todo = count(todoCount);
+        return typeof name === "string" && name.trim() && name.length <= 80 &&
+          total !== undefined && todo !== undefined && todo <= total
+          ? [{ name, taskCount: total, todoCount: todo }]
+          : [];
+      })
+    : undefined;
   const filters =
     rawResult?.filters && typeof rawResult.filters === "object"
       ? (rawResult.filters as Record<string, unknown>)
       : {};
   const queryResult =
     rawResult &&
-    ["tasks", "memos", "schedule", "record"].includes(
+    ["tasks", "memos", "schedule", "tags", "record"].includes(
       String(rawResult.entity),
     ) &&
     count(rawResult.total) !== undefined &&
@@ -298,6 +316,19 @@ export function conversationContext(context: Record<string, unknown>) {
     conversation: history,
     permissionMode: context.permissionMode === "auto" ? "auto" : "confirm",
     ...(phase ? { contextPhase: phase } : {}),
+    ...(typeof context.replyToQuestion === "string" && context.replyToQuestion
+      ? { replyToQuestion: boundedText(context.replyToQuestion, 2000) }
+      : {}),
+    ...(Array.isArray(context.recentTaskCards) && context.recentTaskCards.length
+      ? {
+          recentTaskCards: context.recentTaskCards.slice(0, 6).map((card, index) => ({
+            position: index + 1,
+            ...(typeof card?.taskId === "string" && card.taskId.length > 0 && card.taskId.length <= 200
+              ? { taskId: card.taskId }
+              : { unavailable: true }),
+          })),
+        }
+      : {}),
     ...(Array.isArray(context.recentReferences)
       ? {
           recentReferences: context.recentReferences
@@ -321,6 +352,7 @@ export function conversationContext(context: Record<string, unknown>) {
       : {}),
     ...(readBudget ? { contextReadBudget: readBudget } : {}),
     ...(queryResult ? { queryResult } : {}),
+    ...(phase !== "plan" && tagSearchResults ? { tagSearchResults } : {}),
     ...(phase !== "plan" && referencedRecords ? { referencedRecords } : {}),
     ...(Array.isArray(context.inputAttachments)
       ? { inputAttachments: attachmentMetadata(context.inputAttachments) }
@@ -342,6 +374,7 @@ export function conversationContext(context: Record<string, unknown>) {
     ...(typeof context.now === "string"
       ? { now: context.now.slice(0, 50) }
       : {}),
+    ...(phase !== "plan" && context.taskActivity ? { taskActivity: context.taskActivity } : {}),
     ...(phase !== "plan" && context.readOnlyRecurrences
       ? { readOnlyRecurrences: context.readOnlyRecurrences }
       : {}),

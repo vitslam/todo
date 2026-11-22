@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { TaskService } from "../src/main/task-service";
+import { appliedTaskSources } from "../src/main/chat-sources";
+import type { MemoAttachment } from "../src/shared/memo";
 import { PermissionSession } from "../src/main/permission-session";
 import type { ProposalInput } from "../src/shared/types";
 const services: TaskService[] = [];
@@ -35,6 +37,37 @@ function fixture() {
   return { service, make };
 }
 describe("Telldo permission session", () => {
+  it("builds one current task card per applied task ID after multiple steps", () => {
+    const { service, make } = fixture();
+    const list = service.listLists()[0];
+    const created = service.applyProposal(make().id, true);
+    const [id] = service.proposalTaskTargets(created);
+    const original = service.getTask(id!);
+    service.createTask({ title: original.title, list_id: list.id });
+    const update = service.saveProposal({
+      version: 1, risk: "high", summary: "More details added",
+      idempotency_key: "details",
+      actions: [{ type: "update", target_id: original.id, expected_version: original.version,
+        patch: { notes: "Meeting details", priority: "high", tags: ["Labelx"],
+          due_kind: "datetime", due_date: "2026-11-19", due_at: "2026-11-19T10:00:00Z",
+          time_zone: "Asia/Shanghai", reminder_at: "2026-11-19T09:55:00Z" } }],
+    }, "Add details", "{}", [original.id]);
+    const applied = service.applyProposal(update.id, true);
+    const pending = make();
+    const file = { id: "screenshot", name: "meeting.png", kind: "image" as const };
+    const result = appliedTaskSources(service, [created, applied, pending], taskId => {
+      expect(taskId).toBe(original.id);
+      return [file as MemoAttachment];
+    });
+    expect(result.complete).toBe(true);
+    expect(result.sources).toHaveLength(1);
+    expect(result.sources[0]).toMatchObject({
+      id: original.id, title: original.title, listName: list.name, text: "Meeting details",
+      status: "todo", priority: "high", tags: ["Labelx"],
+      dueAt: "2026-11-19T10:00:00.000Z", reminderAt: "2026-11-19T09:55:00.000Z",
+      attachments: [file],
+    });
+  });
   it("defaults old preferences to confirmation and validates persisted modes atomically", () => {
     const { service } = fixture();
     service.db

@@ -32,6 +32,15 @@ export interface MemoUpload {
   name: string;
   bytes: Uint8Array;
 }
+export interface TaskNoteImagePosition {
+  id: string;
+  offset: number;
+}
+export interface TaskNoteEdit {
+  images: TaskNoteImagePosition[];
+  removed: string[];
+  uploads: (MemoUpload & { id: string })[];
+}
 export interface MemoCreateInput {
   text: string;
   title?: string;

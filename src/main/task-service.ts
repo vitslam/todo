@@ -90,6 +90,7 @@ export class TaskService {
       CREATE TABLE IF NOT EXISTS proposal_created_recurrences(proposal_id TEXT NOT NULL REFERENCES proposals(id),series_id TEXT PRIMARY KEY,task_id TEXT NOT NULL REFERENCES tasks(id),snapshot_json TEXT NOT NULL,changed INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS proposal_series_edits(proposal_id TEXT NOT NULL,task_id TEXT NOT NULL,before_json TEXT NOT NULL,after_json TEXT NOT NULL,PRIMARY KEY(proposal_id,task_id));
       CREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,at TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,before_json TEXT,after_json TEXT,proposal_id TEXT,undo_of TEXT);
+      CREATE INDEX IF NOT EXISTS audit_log_entity_at ON audit_log(entity,at DESC);
     `);
     this.schedules = new ScheduleService(this.db);
     // Expanding a date window inserts untouched instances and does not invalidate
@@ -830,6 +831,21 @@ export class TaskService {
         .run(row.id, JSON.stringify(dependencies));
     })();
     return this.decode(row);
+  }
+  proposalTaskTargets(proposal: Proposal): (string | null | undefined)[] {
+    const created = this.db
+      .prepare(
+        "SELECT entity FROM audit_log WHERE proposal_id=? AND action='create' AND undo_of IS NULL ORDER BY rowid",
+      )
+      .all(proposal.id) as { entity: string }[];
+    let index = 0;
+    return proposal.actions.map((action) =>
+      action.type === "create" ||
+      action.type === "create_recurring" ||
+      action.type === "add_subtask"
+        ? created[index++]?.entity
+        : action.target_id,
+    );
   }
   applyProposal(proposalId: string, confirmed = false): Proposal {
     const proposal = this.proposal(proposalId);

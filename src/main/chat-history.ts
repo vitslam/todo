@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type Database from "./sqlite";
+import { replyOptionsSchema } from "../shared/proposal";
 import type { ChatHistoryPage, ChatSession, ConversationMessage } from "../shared/chat-history";
 
 const id = z.string().min(1).max(200);
@@ -16,7 +17,10 @@ const source = z.object({
   kind: z.enum(["task", "memo"]), id, title: text,
   text: text.optional(), listName: text.optional(),
   status: z.enum(["todo", "done"]).optional(), dueDate: id.optional(),
-  dueAt: id.optional(), timeZone: id.optional(), createdAt: id.optional(),
+  dueAt: id.optional(), timeZone: id.optional(), createdAt: id.optional(), completedAt: id.optional(),
+  priority: z.enum(["none", "low", "medium", "high"]).optional(),
+  tags: z.array(z.string().max(80)).max(30).optional(),
+  reminderAt: id.optional(),
   attachments: z.array(attachment).max(100).optional(),
 });
 const message = z.object({
@@ -30,7 +34,8 @@ const message = z.object({
     kind: z.enum(["memo", "task"]), id, title: text,
     attachmentCount: z.number().nonnegative().optional(), asTask: z.boolean().optional(),
   })).max(100).optional(),
-  turnId: id.optional(), notice: text.optional(),
+  turnId: id.optional(), notice: text.optional(), awaitingReply: z.boolean().optional(),
+  replyOptions: replyOptionsSchema.optional(),
   // Only the public progress envelope is persisted, never arbitrary tool payloads.
   activities: z.array(z.object({
     type: z.literal("activity"), id,
@@ -59,7 +64,11 @@ export class ChatHistory {
     if (Buffer.byteLength(json) > 16 * 1024 * 1024) throw Error("Chat is too large to save / 对话过大，未能保存");
     const first = messages.find(item => item.role === "user");
     const title = short(first?.content || first?.attachments?.[0]?.name || first?.references?.[0]?.title || "Telldo", 80) || "Telldo";
-    const preview = short([...messages].reverse().find(item => item.content.trim())?.content || "", 160);
+    const preview = short(
+      [...messages].reverse().map(item => item.content.trim() || item.sources?.[0]?.title)
+        .find(Boolean) || "",
+      160,
+    );
     const now = new Date().toISOString();
     this.db.prepare(`INSERT INTO chat_sessions(id,title,preview,created_at,updated_at,messages_json)
       VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET

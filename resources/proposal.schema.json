@@ -8,6 +8,8 @@
     "summary",
     "idempotency_key",
     "risk",
+    "awaiting_reply",
+    "reply_options",
     "actions"
   ],
   "properties": {
@@ -31,6 +33,16 @@
         "low",
         "high"
       ]
+    },
+    "awaiting_reply": {
+      "type": "boolean",
+      "description": "True when the summary asks for information needed from the user before proceeding. Show the question and end the turn after applying any independent changes. False for host reads and work that can continue without user input."
+    },
+    "reply_options": {
+      "type": "array",
+      "description": "When awaiting_reply is true and there are clear candidate answers, provide 2 to 4 short distinct choices, grounded in the user's request and current context. The text of a choice is sent verbatim as the user's reply. Use an empty array when the question is open-ended or awaiting_reply is false. The host supplies custom input.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 80 },
+      "maxItems": 4
     },
     "actions": {
       "type": "array",
@@ -61,7 +73,6 @@
               "set_tags",
               "create_recurring",
               "update_recurring",
-              "save_memo",
               "request_context"
             ]
           },
@@ -103,7 +114,7 @@
           },
           "patch": {
             "type": "array",
-            "description": "Changed fields only. create_list accepts name and optional color only. Task actions accept task fields only; list_id may reference an earlier create_list temp_id. Empty array for complete, uncomplete or delete. Null explicitly clears nullable task fields. create_recurring combines task fields with rrule, dtstart, tzid, until or count. RRULE contains only the repeat pattern; end limits use separate until/count fields. request_context is a bounded host read, never a mutation. Its patch uses entity plus query filters (keywords/status/list_id/priority/min_priority/from/to/limit/offset), or entity=record with kind and a supplied record id. Never mix it with other actions.",
+            "description": "Changed fields only. create_list accepts name and optional color only. Task actions accept task fields only; list_id may reference an earlier create_list temp_id. Empty array for complete, uncomplete or delete. Null explicitly clears nullable task fields. create_recurring combines task fields with rrule, dtstart, tzid, until or count. RRULE contains only the repeat pattern; end limits use separate until/count fields. request_context is a bounded host read, never a mutation. Its patch uses entity plus query filters (keywords/status/list_id/priority/min_priority/from/to/limit/offset), or entity=tags with optional keywords/list_id/limit/offset, or entity=record with kind=memo|task|task_activity and a supplied record id (task_activity only when user explicitly requests history). Never mix it with other actions.",
             "maxItems": 24,
             "items": {
               "type": "object",

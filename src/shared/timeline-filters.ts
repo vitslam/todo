@@ -2,13 +2,13 @@ import { DateTime } from "luxon";
 import type { MemoAttachment } from "./memo";
 export type AttachmentFilter = "image" | "file" | "pdf" | "document" | "audio" | "video" | "other" | "none";
 export interface TimelineFilters {
-  lists: string[]; kinds: ("task" | "memo")[]; attachments: AttachmentFilter[];
+  lists: string[]; attachments: AttachmentFilter[];
   period: "all" | "day" | "week" | "month" | "custom";
   anchor: string; start: string; end: string; search: string; scope: "unfinished" | "all";
 }
 export function defaultTimelineFilters(zone: string): TimelineFilters {
   const day = DateTime.now().setZone(zone).toISODate()!;
-  return { lists: [], kinds: [], attachments: [], period: "all", anchor: day, start: day, end: day, search: "", scope: "all" };
+  return { lists: [], attachments: [], period: "all", anchor: day, start: day, end: day, search: "", scope: "all" };
 }
 export function readTimelineFilters(raw: string | null, zone: string): TimelineFilters {
   const defaults = defaultTimelineFilters(zone);
@@ -16,7 +16,7 @@ export function readTimelineFilters(raw: string | null, zone: string): TimelineF
     const v = JSON.parse(raw || "null"); if (!v || typeof v !== "object") return defaults;
     const array = (items: unknown, allowed?: string[]) => Array.isArray(items) ? [...new Set(items.filter(x => typeof x === "string" && x.length <= 128 && (!allowed || allowed.includes(x))))].slice(0,100) as string[] : [];
     const date = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && DateTime.fromISO(x).isValid ? x : defaults.anchor;
-    return { lists: array(v.lists), kinds: array(v.kinds,["task","memo"]) as TimelineFilters["kinds"], attachments: array(v.attachments,["image","file","pdf","document","audio","video","other","none"]) as AttachmentFilter[], period: ["all","day","week","month","custom"].includes(v.period) ? v.period : "all", anchor: date(v.anchor), start: date(v.start), end: date(v.end), search: typeof v.search === "string" ? v.search.slice(0,1000) : "", scope: v.scope === "unfinished" ? "unfinished" : "all" };
+    return { lists: array(v.lists), attachments: array(v.attachments,["image","file","pdf","document","audio","video","other","none"]) as AttachmentFilter[], period: ["all","day","week","month","custom"].includes(v.period) ? v.period : "all", anchor: date(v.anchor), start: date(v.start), end: date(v.end), search: typeof v.search === "string" ? v.search.slice(0,1000) : "", scope: v.scope === "unfinished" ? "unfinished" : "all" };
   } catch { return defaults; }
 }
 export function timelineRange(filters: TimelineFilters, zone: string): { start: string; end: string } | null {
@@ -39,7 +39,6 @@ export function attachmentMatches(file: MemoAttachment, type: AttachmentFilter):
 }
 export function matchesTimelineFilters(record: {kind: "task" | "memo"; at: string; listIds: string[]; attachments: MemoAttachment[]; content: string}, filters: TimelineFilters, zone: string): boolean {
   if (filters.lists.length && !filters.lists.some(id => id === "__unassigned" ? !record.listIds.length : record.listIds.includes(id))) return false;
-  if (filters.kinds.length && !filters.kinds.includes(record.kind)) return false;
   if (filters.attachments.length && !(filters.attachments.includes("none") && !record.attachments.length) && !record.attachments.some(file => filters.attachments.some(type => attachmentMatches(file,type)))) return false;
   const range = timelineRange(filters,zone), day = DateTime.fromISO(record.at).setZone(zone).toISODate();
   if (range && (!day || day < range.start || day > range.end)) return false;

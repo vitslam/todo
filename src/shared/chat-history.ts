@@ -17,6 +17,8 @@ export interface ContentReference {
   asTask?: boolean;
 }
 export interface ConversationMessage extends ChatMessage {
+  awaitingReply?: boolean;
+  replyOptions?: string[];
   attachments?: ConversationAttachment[];
   references?: ContentReference[];
   turnId?: string;

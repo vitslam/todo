@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectTaskRows } from "../src/shared/task-rows";
+import { compareTasksByPriority, projectTaskRows } from "../src/shared/task-rows";
 import { taskInView } from "../src/shared/dates";
 import type { Occurrence, Recurrence, Task } from "../src/shared/types";
 const zone = "Asia/Shanghai", now = "2026-11-16T09:00:00+08:00";
@@ -14,6 +14,15 @@ const occurrences: Occurrence[] = Array.from({ length: 7 }, (_, i) => ({
   due_at: null, override_date: null, completed_at: now, status: "done",
 }));
 describe("task rows shared with sidebar counts", () => {
+  it("orders equal-priority tasks by latest activity, using creation time without history", () => {
+    const recentlyEdited = { ...task, id: "edited", priority: "medium" as const,
+      latestActivityAt: "2026-11-20T00:00:00.000Z" };
+    const newer = { ...task, id: "newer", priority: "medium" as const,
+      created_at: "2026-11-19T00:00:00.000Z" };
+    const high = { ...task, id: "high", priority: "high" as const };
+    expect([newer, high, recentlyEdited].sort(compareTasksByPriority).map(task => task.id))
+      .toEqual(["high", "edited", "newer"]);
+  });
   it("counts zero after all seven repeats are completed, even when the template remains todo", () => {
     const rows = projectTaskRows({ tasks: [task], recurrences: [series], occurrences }, zone, now);
     expect(task.status).toBe("todo");

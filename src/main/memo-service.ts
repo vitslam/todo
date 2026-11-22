@@ -10,6 +10,7 @@ import {
   resolve,
   sep,
 } from "node:path";
+import { z } from "zod";
 import Database from "./sqlite";
 import {
   MAX_MEMO_ATTACHMENTS,
@@ -21,6 +22,7 @@ import {
   type MemoArchive,
   type MemoAttachment,
   type MemoCreateInput,
+  type TaskNoteImagePosition,
   type MemoSource,
   type MemoPublishInput,
   type MemoImportMaps,
@@ -128,6 +130,38 @@ function fileType(data: Buffer): { mime: string; kind: "image" | "file" } {
 }
 
 /** User-owned original captures and files, independently stored from task data. */
+const taskNoteEdit = z.object({
+  images: z.array(z.object({ id: z.uuid(), offset: z.number().int().nonnegative() })).max(10000),
+  removed: z.array(z.uuid()).max(10000),
+  uploads: z.array(z.object({
+    id: z.uuid(),
+    name: z.string().max(2000),
+    bytes: z.instanceof(Uint8Array),
+  })).max(MAX_MEMO_ATTACHMENTS),
+}).strict();
+
+function rebaseImagePositions(
+  oldText: string,
+  text: string,
+  images: TaskNoteImagePosition[],
+): TaskNoteImagePosition[] {
+  if (oldText === text) return images;
+  let start = 0;
+  let oldEnd = oldText.length;
+  let newEnd = text.length;
+  while (start < oldEnd && start < newEnd && oldText[start] === text[start]) start++;
+  while (oldEnd > start && newEnd > start && oldText[oldEnd - 1] === text[newEnd - 1]) {
+    oldEnd--;
+    newEnd--;
+  }
+  // A plain-text edit outside the editor can change offsets. Preserve anchors
+  // in unchanged text and keep pictures from the edited section nearby.
+  return images.map(({ id, offset }) => ({
+    id,
+    offset: offset <= start ? offset : offset >= oldEnd ? offset + newEnd - oldEnd : newEnd,
+  }));
+}
+
 export class MemoService {
   readonly db: Database.Database;
   readonly dbPath: string;
@@ -170,6 +204,13 @@ export class MemoService {
       CREATE TABLE IF NOT EXISTS memo_proposals(capture_id TEXT NOT NULL REFERENCES memos(id) ON DELETE CASCADE,proposal_id TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,PRIMARY KEY(capture_id,proposal_id));
       CREATE TABLE IF NOT EXISTS memo_capture_tasks(capture_id TEXT NOT NULL REFERENCES memos(id) ON DELETE CASCADE,task_id TEXT NOT NULL,PRIMARY KEY(capture_id,task_id));
       CREATE INDEX IF NOT EXISTS memo_task_attachments_file ON memo_task_attachments(attachment_id);
+      CREATE TABLE IF NOT EXISTS task_note_images(task_id TEXT PRIMARY KEY,notes TEXT NOT NULL,images_json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS task_attachment_activity(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,at TEXT NOT NULL,kind TEXT NOT NULL,name TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS task_attachment_activity_task ON task_attachment_activity(task_id,at DESC);
+      CREATE TRIGGER IF NOT EXISTS telldo_attachment_add AFTER INSERT ON memo_task_attachments BEGIN
+        INSERT INTO task_attachment_activity SELECT lower(hex(randomblob(16))),NEW.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'attachment_add',name FROM memo_attachments WHERE id=NEW.attachment_id; END;
+      CREATE TRIGGER IF NOT EXISTS telldo_attachment_remove BEFORE DELETE ON memo_task_attachments BEGIN
+        INSERT INTO task_attachment_activity SELECT lower(hex(randomblob(16))),OLD.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'attachment_remove',name FROM memo_attachments WHERE id=OLD.attachment_id; END;
     `);
     this.db
       .prepare(
@@ -400,7 +441,7 @@ export class MemoService {
         .prepare("UPDATE memos SET deleted_at=updated_at WHERE id=?")
         .run(value.id);
   }
-  private async persist(values: PreparedMemo[]): Promise<void> {
+  private async persist(values: PreparedMemo[], afterInsert?: () => void): Promise<void> {
     const written: string[] = [];
     try {
       for (const value of values)
@@ -411,6 +452,7 @@ export class MemoService {
         }
       this.db.transaction(() => {
         for (const value of values) this.insert(value);
+        afterInsert?.();
       })();
     } catch (error) {
       await Promise.allSettled(
@@ -421,6 +463,62 @@ export class MemoService {
   }
   async create(input: MemoCreateInput): Promise<Memo> {
     return this.createContent(input, false);
+  }
+  taskNoteImages(taskId: string, notes: string, files: MemoAttachment[]): TaskNoteImagePosition[] {
+    const available = new Set(files.filter(file => file.kind === "image").map(file => file.id));
+    if (!available.size) return [];
+    const saved = this.db.prepare("SELECT notes,images_json FROM task_note_images WHERE task_id=?").get(taskId);
+    const images = saved
+      ? rebaseImagePositions(saved.notes, notes, JSON.parse(saved.images_json))
+          .filter(image => available.has(image.id))
+      : [];
+    const positioned = new Set(images.map(image => image.id));
+    for (const id of available)
+      if (!positioned.has(id)) images.push({ id, offset: notes.length });
+    return images;
+  }
+
+  async saveTaskNoteImages(taskId: string, notes: string, input: unknown, saveTask: () => void): Promise<string | undefined> {
+    const { images, removed, uploads } = taskNoteEdit.parse(input);
+    const uploadIds = new Set(uploads.map(file => file.id));
+    const usedIds = new Set(images.map(image => image.id));
+    if (
+      uploadIds.size !== uploads.length ||
+      uploads.some(file => !usedIds.has(file.id)) ||
+      removed.some(id => usedIds.has(id)) ||
+      images.some((image, index) => image.offset > notes.length || image.offset < (images[index - 1]?.offset ?? 0))
+    ) throw Error("Invalid note images / 备注图片位置无效");
+
+    const capture = uploads.length
+      ? this.prepare({ text: "", attachments: uploads, analysis_state: "task" })
+      : undefined;
+    if (capture) {
+      if (capture.attachments.some(file => file.kind !== "image"))
+        throw Error("Paste a PNG, JPEG, WebP or GIF image / 请粘贴 PNG、JPEG、WebP 或 GIF 图片");
+      capture.capture_kind = "task";
+    }
+    const storedIds = new Map(uploads.map((file, index) => [file.id, capture!.attachments[index].id]));
+
+    await this.persist(capture ? [capture] : [], () => {
+      const currentImages = new Set(this.taskAttachments(taskId).filter(file => file.kind === "image").map(file => file.id));
+      if (images.some(({ id }) => !currentImages.has(id) && !storedIds.has(id)) ||
+          removed.some(id => !currentImages.has(id)))
+        throw Error("Task images changed. Reopen the task and try again / 任务图片已变更，请重新打开任务");
+
+      const positions = images.map(({ id, offset }) => ({ id: storedIds.get(id) ?? id, offset }));
+      if (capture) this.attachToTask(taskId, [...storedIds.values()]);
+      if (removed.length) this.detachFromTask(taskId, removed);
+      if (positions.length)
+        this.db.prepare(`INSERT INTO task_note_images(task_id,notes,images_json) VALUES(?,?,?)
+          ON CONFLICT(task_id) DO UPDATE SET notes=excluded.notes,images_json=excluded.images_json`)
+          .run(taskId, notes, JSON.stringify(positions));
+      else this.db.prepare("DELETE FROM task_note_images WHERE task_id=?").run(taskId);
+
+      // If the task version or recurrence is invalid, roll back the image
+      // links and their activity entries and clean up newly written files.
+      saveTask();
+    });
+    return capture?.id;
   }
   async stage(input: MemoCreateInput): Promise<Memo> {
     return this.createContent(input, true);

@@ -124,6 +124,8 @@ function contextForPrompt(
         title: String(x.title ?? "").slice(0, 300),
         notes: String(x.notes ?? "").slice(0, 400),
         status: x.status,
+        created_at: x.created_at,
+        completed_at: x.completed_at,
         priority: x.priority,
         due_kind: x.due_kind,
         due_date: x.due_date,
@@ -578,11 +580,9 @@ export class CodexAdapter {
       progress.activity(
         "validation",
         "completed",
-        proposal.memo
-          ? "已校验备忘录收纳"
-          : proposal.actions.length
-            ? `已校验 ${proposal.actions.length} 项待确认更改`
-            : "已校验回复，无任务更改",
+        proposal.actions.length
+          ? `已校验 ${proposal.actions.length} 项待确认更改`
+          : "已校验回复，无任务更改",
       );
       return { proposal, raw };
     } finally {

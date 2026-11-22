@@ -17,3 +17,11 @@ export function projectTaskRows(data: Pick<Snapshot, "tasks" | "recurrences" | "
     return occurrence ? { task: taskFromOccurrence(task, occurrence, series.tzid), occurrence } : { task, template: true };
   });
 }
+
+const priorityRank = { high: 0, medium: 1, low: 2, none: 3 };
+
+export function compareTasksByPriority(a: Task, b: Task): number {
+  return priorityRank[a.priority] - priorityRank[b.priority] ||
+    Date.parse(b.latestActivityAt || b.created_at) - Date.parse(a.latestActivityAt || a.created_at) ||
+    Date.parse(b.created_at) - Date.parse(a.created_at);
+}

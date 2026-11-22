@@ -207,57 +207,49 @@
   margin: 10px 0 0;
 }
 .task-detail-card .task-attachment-section {
+  margin: 0;
+  padding: 0;
   border: 0;
-  padding-top: 0;
 }
-.task-detail-card .task-attachment-section h3 {
-  font-size: 12px;
-  margin-bottom: 12px;
-}
-.task-detail-card .task-attachments {
+.task-attachments {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 12px;
 }
-.task-detail-card .task-attachments > button {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--subtle);
+.task-attachment-item {
   display: flex;
-  flex-direction: column;
-  gap: 0;
-  height: auto;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
 }
-.task-detail-card .task-attachments > button:hover {
-  border-color: var(--brand);
-}
-.task-detail-card .task-attachments img {
-  width: 100%;
-  height: 180px;
-  max-height: none;
-  object-fit: contain;
-  border-radius: 0;
-  background: var(--subtle);
-}
-.task-detail-card .task-attachments > button > svg {
-  margin: 24px auto;
+.task-attachment-file {
+  min-width: 0;
+  min-height: 34px;
+  justify-content: flex-start;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
   color: var(--secondary);
-}
-.task-detail-card .task-attachments > button > span {
-  display: block;
-  width: 100%;
   font-size: 12px;
-  text-align: left;
-  padding: 11px 13px;
-  color: var(--secondary);
-  background: var(--panel);
-  white-space: nowrap;
+}
+.task-attachment-file > svg {
+  flex: none;
+}
+.task-attachment-file > span {
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+.task-attachment-remove.task-card-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+@media (hover: hover) {
+  .task-attachment-item:not(:hover):not(:has(:focus-visible)) .task-attachment-remove {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .task-card-footer {
   padding: 16px 24px 18px;
@@ -349,28 +341,54 @@
 }
 
 
-/* Notes are text on the card surface, editable without a surrounding field. */
-.task-notes { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.task-detail-card .detail-scroll .task-notes label { font-size: 12px; font-weight: 400; }
-.task-detail-card .detail-scroll textarea.task-notes-text,
-.task-detail-card .detail-scroll textarea.task-notes-text:focus {
-  display: block;
-  width: 100%;
-  min-height: 23px;
+/* The note is a document on the card surface, with text and image nodes. */
+.task-notes {
   flex-shrink: 0;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.task-notes-label {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.task-notes-text.ProseMirror {
+  position: relative;
+  min-height: 23px;
   outline: none;
-  resize: none;
-  overflow: hidden;
   font-size: 13px;
   line-height: 1.7;
   color: var(--text);
+  overflow-wrap: anywhere;
+}
+.task-notes-text p {
+  min-height: 1.7em;
+}
+.task-notes-collapsed {
+  max-height: 221px;
+  overflow: hidden;
+}
+.task-notes-text.empty-note::before {
+  position: absolute;
+  content: attr(data-placeholder);
+  color: var(--secondary);
+  pointer-events: none;
+}
+.task-notes-text img[data-note-image] {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 280px;
+  margin: 8px 0;
+  border-radius: 6px;
+  object-fit: contain;
+  cursor: default;
+}
+.task-notes-text img.ProseMirror-selectednode {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 .task-notes-toggle {
   align-self: flex-start;
@@ -382,31 +400,5 @@
   line-height: 20px;
 }
 .task-notes-toggle:hover { background: transparent; color: var(--brand); }
-.task-detail-card .task-attachment-section { margin: 0; padding: 0; border: 0; }
-.task-detail-card .task-attachments { align-items: flex-start; margin: 0; }
-.task-detail-card .task-attachments .task-attachment-image,
-.task-detail-card .task-attachments .task-attachment-image:hover {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.task-detail-card .task-attachments .task-attachment-image img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 280px;
-  object-fit: contain;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .task-card-footer .task-card-ask { margin-left: 0; }
 .task-card-footer .task-card-ask:disabled { opacity: .4; cursor: default; }

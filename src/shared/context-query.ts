@@ -9,7 +9,7 @@ const day = z
   );
 const search = z
   .object({
-    entity: z.enum(["tasks", "memos", "schedule"]),
+    entity: z.enum(["tasks", "memos", "schedule", "tags"]),
     keywords: z.string().trim().max(200).optional(),
     status: z.enum(["todo", "done", "all"]).optional(),
     list_id: z.string().min(1).max(200).optional(),
@@ -26,6 +26,8 @@ const search = z
       ctx.addIssue({code: "custom", message: "Use either priority or min_priority"});
     if (query.entity === "memos" && (query.priority || query.min_priority))
       ctx.addIssue({code: "custom", message: "Priority filters apply to tasks and schedules only"});
+    if (query.entity === "tags" && (query.status || query.priority || query.min_priority || query.from || query.to))
+      ctx.addIssue({ code: "custom", message: "Tag queries accept keywords, list_id, limit and offset only" });
     if (query.from && query.to && query.from > query.to)
       ctx.addIssue({ code: "custom", message: "Query date range is reversed" });
     if (query.entity === "schedule") {
@@ -49,7 +51,7 @@ const search = z
 const record = z
   .object({
     entity: z.literal("record"),
-    kind: z.enum(["memo", "task"]),
+    kind: z.enum(["memo", "task", "task_activity"]),
     id: z.string().min(1).max(200),
   })
   .strict();
@@ -57,7 +59,7 @@ export const contextQuerySchema = z.union([search, record]);
 export type ContextQuery = z.infer<typeof contextQuerySchema>;
 export type SearchContextQuery = Extract<
   ContextQuery,
-  { entity: "tasks" | "memos" | "schedule" }
+  { entity: "tasks" | "memos" | "schedule" | "tags" }
 >;
 export function parseContextQuery(value: unknown): ContextQuery {
   return contextQuerySchema.parse(value);

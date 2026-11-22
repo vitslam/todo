@@ -6,10 +6,10 @@ const pdf={...image,id:"pdf",name:"report.PDF",kind:"file" as const,mime:"applic
 const row={kind:"task" as const,at:"2031-02-10T16:30:00Z",listIds:["work"],attachments:[image,pdf],content:"Release review"};
 describe("composable timeline filters",()=>{
  it("intersects dimensions and unions values within each dimension",()=>{
-  const f={...defaultTimelineFilters(zone),lists:["work","life"],kinds:["task" as const],attachments:["image" as const,"audio" as const],search:"release"};
+  const f={...defaultTimelineFilters(zone),lists:["work","life"],attachments:["image" as const,"audio" as const],search:"release"};
   expect(matchesTimelineFilters(row,f,zone)).toBe(true);
   expect(matchesTimelineFilters({...row,listIds:["travel"]},f,zone)).toBe(false);
-  expect(matchesTimelineFilters({...row,kind:"memo"},f,zone)).toBe(false);
+  expect(matchesTimelineFilters({...row,kind:"memo"},f,zone)).toBe(true);
   expect(matchesTimelineFilters({...row,attachments:[pdf]},f,zone)).toBe(false);
  });
  it("uses local calendar dates with inclusive range ends, never due dates",()=>{
@@ -34,8 +34,8 @@ describe("composable timeline filters",()=>{
  });
  it("restores valid preferences and safely ignores malformed storage",()=>{
   expect(readTimelineFilters("broken",zone)).toMatchObject({lists:[],period:"all"});
-  const saved={...defaultTimelineFilters(zone),lists:["work"],kinds:["memo"],attachments:["pdf"],period:"custom",start:"2031-02-01",end:"2031-02-28"};
-  expect(readTimelineFilters(JSON.stringify(saved),zone)).toEqual(saved);
+  const saved={...defaultTimelineFilters(zone),lists:["work"],attachments:["pdf"],period:"custom",start:"2031-02-01",end:"2031-02-28"};
+  expect(readTimelineFilters(JSON.stringify({...saved,kinds:["memo"]}),zone)).toEqual(saved);
   expect(readTimelineFilters(JSON.stringify({lists:[1,"work","work"],attachments:["hacked"],period:"invalid"}),zone)).toMatchObject({lists:["work"],attachments:[],period:"all"});
  });
 });

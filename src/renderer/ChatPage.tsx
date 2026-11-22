@@ -19,9 +19,11 @@ import {
   ChevronLeft,
   CircleCheck,
   CircleAlert,
+  MessageCircle,
   Pause,
   ChevronDown,
   ShieldCheck,
+  SquarePen,
   Zap,
   Circle,
   FileText,
@@ -245,9 +247,8 @@ function ResultCarousel({ children, isZh }: { children: ReactNode[]; isZh: boole
   </div>;
 }
 
-function SourceCards({ sources, changes = [], isZh, openMemo, openTask }: {
+function SourceCards({ sources, isZh, openMemo, openTask }: {
   sources: ChatSource[];
-  changes?: Proposal[];
   isZh: boolean;
   openMemo: (id: string) => void;
   openTask: (id: string) => void;
@@ -259,16 +260,23 @@ function SourceCards({ sources, changes = [], isZh, openMemo, openTask }: {
     const date = DateTime.fromISO(value, { zone: source.timeZone || "local" }).setLocale(isZh ? "zh-CN" : "en");
     return date.isValid ? date.toFormat(source.dueAt ? (isZh ? "M月d日 HH:mm" : "MMM d, HH:mm") : (isZh ? "yyyy年M月d日" : "MMM d, yyyy")) : "";
   };
-  const cards = sources.slice(0, 6).map(source => {
+  const cards = sources.map(source => {
       const open = () => source.kind === "task" ? openTask(source.id) : openMemo(source.id);
-      const action = source.kind === "task" ? changes.flatMap(proposal => proposal.actions).find(action =>
-        action.target_id === source.id || ("title" in action.patch && action.patch.title === source.title)) : undefined;
-      const presentation = action ? changePresentation(action.type, isZh) : {
+      const presentation = {
         Icon: source.kind === "memo" ? NotebookPen : source.status === "done" ? Check : ListChecks,
         label: source.kind === "memo" ? text("资料", "Saved content") : source.status === "done" ? text("已完成", "Completed") : text("待办", "Task"),
       };
       const { Icon, label } = presentation;
       const date = dateLabel(source);
+      const reminder = source.reminderAt
+        ? DateTime.fromISO(source.reminderAt, { zone: source.timeZone || "local" })
+            .setLocale(isZh ? "zh-CN" : "en")
+            .toFormat(isZh ? "M月d日 HH:mm" : "MMM d, HH:mm")
+        : "";
+      const priority = source.priority && source.priority !== "none"
+        ? {low: text("低", "Low"), medium: text("中", "Medium"), high: text("高", "High")}[source.priority]
+        : "";
+      const tags = source.tags?.length ? source.tags.map(tag => "#" + tag).join("  ") : "";
       const images = source.attachments?.filter(file => file.kind === "image").slice(0, 3) || [];
       const files = source.attachments?.filter(file => file.kind === "file").slice(0, 3) || [];
       return <div className="chat-result" key={`${source.kind}:${source.id}`} data-source-id={source.id}>
@@ -278,9 +286,14 @@ function SourceCards({ sources, changes = [], isZh, openMemo, openTask }: {
           <span className="chat-result-content">
             {source.kind !== "task" && <span className="chat-result-caption">{label}</span>}
             <span className="chat-result-title">{source.title}</span>
-            {(source.listName || date || source.text) && <span className="chat-result-fields">
+            {(source.listName || date || source.text || source.createdAt || source.completedAt || reminder || priority || tags) && <span className="chat-result-fields">
               {source.listName && <span className="chat-result-field"><span>{text("清单", "List")}</span><span>{source.listName}</span></span>}
+              {source.kind === "task" && source.createdAt && <span className="chat-result-field"><span>{text("创建", "Created")}</span><span>{DateTime.fromISO(source.createdAt).setZone(source.timeZone || "local").setLocale(isZh ? "zh-CN" : "en").toFormat(isZh ? "yyyy年M月d日 HH:mm" : "MMM d, yyyy HH:mm")}</span></span>}
+              {source.kind === "task" && source.completedAt && <span className="chat-result-field"><span>{text("完成", "Completed")}</span><span>{DateTime.fromISO(source.completedAt).setZone(source.timeZone || "local").setLocale(isZh ? "zh-CN" : "en").toFormat(isZh ? "yyyy年M月d日 HH:mm" : "MMM d, yyyy HH:mm")}</span></span>}
               {date && <span className="chat-result-field"><span>{source.kind === "task" ? text("截止", "Due") : text("保存时间", "Saved")}</span><span>{date}</span></span>}
+              {reminder && <span className="chat-result-field"><span>{text("提醒", "Reminder")}</span><span>{reminder}</span></span>}
+              {priority && <span className="chat-result-field"><span>{text("优先级", "Priority")}</span><span>{priority}</span></span>}
+              {tags && <span className="chat-result-field"><span>{text("标签", "Tags")}</span><span className="chat-result-excerpt">{tags}</span></span>}
               {source.text && <span className="chat-result-field"><span>{source.kind === "task" ? text("备注", "Notes") : text("内容", "Content")}</span><span className="chat-result-excerpt">{source.text}</span></span>}
             </span>}
             {!!images.length && <span className={`chat-result-images ${images.length === 1 ? "single" : ""}`}>
@@ -316,9 +329,11 @@ function ChangeCards({ changes, isZh, review }: { changes: Proposal[]; isZh: boo
 function Execution({
   message,
   isZh,
+  awaitingReply,
 }: {
   message: ConversationMessage;
   isZh: boolean;
+  awaitingReply?: boolean;
 }) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const running = message.state === "working";
@@ -342,6 +357,7 @@ function Execution({
     ? (current?.phase === "response" ? text("正在处理", "Working") : current?.label) || text("正在处理", "Working")
     : stopped ? text("已停止", "Stopped")
     : failed ? text("未能完成", "Couldn't complete")
+    : awaitingReply ? text("等你回复", "Waiting for your reply")
     : text("处理完成", "Completed");
   const isOpen = expanded ?? running;
   const summary = activities.reduce<ReturnType<typeof activityPresentation>[]>((items, item) => {
@@ -350,7 +366,15 @@ function Execution({
       && !items.some(value => value.kind === presentation.kind)) items.push(presentation);
     return items;
   }, []).slice(0, 3);
-  if (!activities.length && !running) return null;
+  if (!activities.length && !running) {
+    if (!awaitingReply) return null;
+    return <div className="execution">
+      <span className="execution-toggle" role="status">
+        <span className="execution-overview-icon" aria-hidden="true"><MessageCircle size={15} /></span>
+        <span className="execution-heading">{heading}</span>
+      </span>
+    </div>;
+  }
   return (
     <div className={`execution ${running ? "is-running" : ""} ${failed ? "is-error" : ""}`}>
       <button
@@ -364,6 +388,7 @@ function Execution({
           {running ? <LoaderCircle size={15} className="spin" />
             : stopped ? <Pause size={14} />
             : failed ? <CircleAlert size={15} />
+            : awaitingReply ? <MessageCircle size={15} />
             : <CircleCheck size={15} />}
         </span>
         <span className="execution-heading">{heading}</span>
@@ -449,6 +474,7 @@ export default function ChatPage({
   connectionReason,
   review,
   send,
+  chooseReply,
   cancel,
   settings,
   openMemo,
@@ -475,6 +501,7 @@ export default function ChatPage({
   connectionReason?: string;
   review: (id: string) => void;
   send: () => void;
+  chooseReply: (messageId: string, index: number) => void;
   cancel: () => void;
   settings: () => void;
   openMemo: (id: string) => void;
@@ -490,6 +517,7 @@ export default function ChatPage({
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const canChooseReply = available && !busy && !speech.trim() && !references.length && !attachments.length;
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<ConversationAttachment | null>(null);
@@ -662,7 +690,9 @@ export default function ChatPage({
               aria-label={text("对话记录", "Conversation")}
               aria-live="off"
             >
-              {messages.map((message) => {
+              {messages.map((message, index) => {
+                const awaitingReply = message.role === "assistant" && message.state === "completed" &&
+                  message.awaitingReply && index === messages.length - 1;
                 const proposalIds = Array.from(
                   new Set([
                     ...(message.appliedProposalIds || []),
@@ -671,6 +701,9 @@ export default function ChatPage({
                 );
                 const appliedChanges = proposalIds.map(id => proposals.find(proposal => proposal.id === id))
                   .filter((proposal): proposal is Proposal => !!proposal && proposal.status === "applied");
+                const shownInResult = message.proposalId && !message.appliedProposalIds?.includes(message.proposalId) &&
+                  messages.slice(index + 1).some(reply =>
+                    reply.appliedProposalIds?.includes(message.proposalId!));
                 const legacyMemoIds = message.memoIds?.filter(
                   (id) =>
                     !message.sources?.some(
@@ -724,7 +757,8 @@ export default function ChatPage({
                     }
                   >
                     {message.role === "assistant" && (
-                      <Execution message={message} isZh={isZh} />
+                      <Execution message={message} isZh={isZh}
+                        awaitingReply={awaitingReply} />
                     )}
                     {message.role === "user" && attachments}
                     {message.content &&
@@ -735,6 +769,22 @@ export default function ChatPage({
                           {message.content}
                         </div>
                       ))}
+                    {awaitingReply && !!message.replyOptions?.length && (
+                      <div className="conversation-reply-options" role="group" aria-label={text("快捷回复", "Suggested replies")}>
+                        {message.replyOptions.map((option, answerIndex) => (
+                          <button key={option} type="button" className="conversation-reply-option"
+                            disabled={!canChooseReply}
+                            onClick={() => chooseReply(message.id, answerIndex)}>
+                            {option}
+                          </button>
+                        ))}
+                        <button type="button" className="conversation-reply-custom"
+                          onClick={() => inputRef.current?.focus()}>
+                          <SquarePen size={13} aria-hidden="true" />
+                          {text("自定义回复", "Write your own")}
+                        </button>
+                      </div>
+                    )}
                     {!!message.references?.length && (
                       <ReferenceChips
                         references={message.references}
@@ -749,16 +799,15 @@ export default function ChatPage({
                         <span aria-hidden="true"> ···</span>
                       </div>
                     )}
-                    {!!message.sources?.length && (
+                    {!shownInResult && !!message.sources?.length && (
                       <SourceCards
                         sources={message.sources}
-                        changes={appliedChanges}
                         isZh={isZh}
                         openMemo={openMemo}
                         openTask={openTask}
                       />
                     )}
-                    {!message.sources?.length && !!appliedChanges.length && <ChangeCards changes={appliedChanges} isZh={isZh} review={review} />}
+                    {!shownInResult && !message.sources?.length && !!appliedChanges.length && <ChangeCards changes={appliedChanges} isZh={isZh} review={review} />}
                     {message.memoId &&
                       !message.sources?.some(
                         (source) =>

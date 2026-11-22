@@ -23,15 +23,19 @@ export default function DetailCardModal({
   className = "",
   labelledBy,
   close,
+  onPaste,
 }: {
   children: ReactNode;
   className?: string;
   labelledBy: string;
   close: () => void;
+  onPaste?: (event: ClipboardEvent) => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(close);
   closeRef.current = close;
+  const pasteRef = useRef(onPaste);
+  pasteRef.current = onPaste;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => panel.current?.focus());
@@ -77,10 +81,16 @@ export default function DetailCardModal({
         first.focus();
       }
     };
+    const paste = (event: ClipboardEvent) => {
+      if (!event.defaultPrevented && panel.current && isTopmostOverlay(panel.current.parentElement))
+        pasteRef.current?.(event);
+    };
     document.addEventListener("keydown", keydown, true);
+    document.addEventListener("paste", paste, true);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", keydown, true);
+      document.removeEventListener("paste", paste, true);
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);

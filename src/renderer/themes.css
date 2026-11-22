@@ -1932,45 +1932,6 @@ button.brand:focus-visible {
   display: none;
 }
 
-.task-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0;
-}
-.task-attachments button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  max-width: 100%;
-  padding: 0;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  overflow: hidden;
-  border-radius: 8px;
-  color: var(--secondary);
-}
-.task-attachments img {
-  width: 100%;
-  max-width: 260px;
-  max-height: 180px;
-  object-fit: contain;
-  background: var(--subtle);
-}
-.task-attachments button > span {
-  max-width: 250px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 7px 10px;
-  font-size: 11px;
-}
-.task-attachments button > svg {
-  margin: 12px;
-}
-.task-attachment-section input[hidden] {
-  display: none;
-}
 .proposal-attachments {
   display: flex;
   gap: 8px;

@@ -304,31 +304,23 @@ export function parseProposal(value: unknown): ProposalInput {
 }
 
 // An answer is validated separately; it can never enter the mutation pipeline.
-const memoActionSchema = z
-  .object({
-    type: z.literal("save_memo"),
-    temp_id: z.string().min(1).max(200),
-    patch: z
-      .object({
-        title: z.string().trim().min(1).max(200).optional(),
-        text: z
-          .string()
-          .min(1)
-          .max(20000)
-          .refine((text) => text.trim().length > 0, "Memo text is empty"),
-        summary: z.string().trim().min(1).max(500).optional(),
-        attachment_ids: z.array(z.string().min(1).max(200)).max(12).optional(),
-      })
-      .strict(),
-  })
-  .strict();
-
 const contextRequestSchema = z
   .object({
     type: z.literal("request_context"),
     patch: contextQuerySchema,
   })
   .strict();
+
+export const replyOptionsSchema = z.array(
+  z.string().trim().min(1).max(80).refine(value => !/[\r\n]/.test(value)),
+).max(4);
+
+export function parseReplyOptions(value: unknown): string[] | undefined {
+  const parsed = replyOptionsSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const options = [...new Set(parsed.data)];
+  return options.length >= 2 ? options : undefined;
+}
 
 export function parseAIResponse(value: unknown): AIResponse {
   value = normalizeWireActions(value);
@@ -338,8 +330,11 @@ export function parseAIResponse(value: unknown): AIResponse {
     !Array.isArray((value as any).actions)
   )
     return parseProposal(value);
-  const raw = value as any;
+  const { awaiting_reply, reply_options, ...raw } = value as any;
+  const awaitingReply = z.boolean().optional().parse(awaiting_reply);
+  const replyOptions = awaitingReply ? parseReplyOptions(reply_options) : undefined;
   if (raw.actions.some((action: any) => action?.type === "request_context")) {
+    if (awaitingReply) throw Error("A context read cannot wait for a user reply");
     const result = proposalSchema
       .extend({ actions: z.array(contextRequestSchema).length(1) })
       .parse(raw);
@@ -350,56 +345,40 @@ export function parseAIResponse(value: unknown): AIResponse {
       query: result.actions[0].patch,
     };
   }
-  const memoActions = raw.actions.filter((a: any) => a?.type === "save_memo");
-  if (memoActions.length > 1) throw Error("One record per input");
-  const memoAction = memoActions.length
-    ? memoActionSchema.parse(memoActions[0])
-    : undefined;
   const assetAssignments: { actionIndex: number; attachmentIds: string[] }[] =
     [];
-  const tasks = raw.actions
-    .filter((a: any) => a?.type !== "save_memo")
-    .map((a: any, index: number) => {
-      if (
-        !a ||
-        typeof a !== "object" ||
-        !a.patch ||
-        typeof a.patch !== "object" ||
-        Array.isArray(a.patch)
-      )
-        return a;
-      const { attachment_ids, ...patch } = a.patch;
-      if (attachment_ids !== undefined) {
-        const ids = z
-          .array(z.string().min(1).max(200))
-          .max(12)
-          .parse(attachment_ids);
-        if (a.type === "create_list" || a.type === "delete")
-          throw Error("This action cannot attach files");
-        assetAssignments.push({
-          actionIndex: index,
-          attachmentIds: [...new Set(ids)],
-        });
-      }
-      return { ...a, patch };
-    });
+  const tasks = raw.actions.map((a: any, index: number) => {
+    if (
+      !a ||
+      typeof a !== "object" ||
+      !a.patch ||
+      typeof a.patch !== "object" ||
+      Array.isArray(a.patch)
+    )
+      return a;
+    const { attachment_ids, ...patch } = a.patch;
+    if (attachment_ids !== undefined) {
+      const ids = z
+        .array(z.string().min(1).max(200))
+        .max(12)
+        .parse(attachment_ids);
+      if (a.type === "create_list" || a.type === "delete")
+        throw Error("This action cannot attach files");
+      assetAssignments.push({
+        actionIndex: index,
+        attachmentIds: [...new Set(ids)],
+      });
+    }
+    return { ...a, patch };
+  });
   const result = tasks.length
     ? parseProposal({ ...raw, actions: tasks })
     : proposalSchema
         .extend({ actions: z.array(z.never()).length(0) })
         .parse({ ...raw, actions: [] });
-  const memo = memoAction
-    ? {
-        tempId: memoAction.temp_id,
-        title: memoAction.patch.title,
-        text: memoAction.patch.text,
-        summary: memoAction.patch.summary,
-        attachmentIds: memoAction.patch.attachment_ids,
-      }
-    : undefined;
   return {
     ...result,
-    ...(memo ? { memo } : {}),
+    ...(awaitingReply ? { awaitingReply, ...(replyOptions ? { replyOptions } : {}) } : {}),
     ...(assetAssignments.length ? { assetAssignments } : {}),
   };
 }

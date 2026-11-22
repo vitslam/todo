@@ -1,23 +1,24 @@
 import AIModelSettings from "./AIModelSettings";
+import TaskActivity from "./TaskActivity";
 import "./task-workspace.css";
 import ShortcutsDialog, { ShortcutsReference } from "./ShortcutsDialog";
 import { matchShortcut, shortcutLabel, type ShortcutId } from "../shared/shortcuts";
 import TaskTags from "./TaskTags";
-import { projectTaskRows } from "../shared/task-rows";
+import { compareTasksByPriority, projectTaskRows } from "../shared/task-rows";
 import TaskTiming from "./TaskTiming";
 import type { RepeatValue } from "./RepeatSettings";
 import NotificationSettings from "./NotificationSettings";
 import { LIST_COLORS, nextListColor } from "../shared/list-colors";
 import DetailSelect from "./DetailSelect";
 import ImagePreview from "./ImagePreview";
-import TaskNotes from "./TaskNotes";
+import TaskNotes, { type TaskNotesHandle, type TaskNotesValue } from "./TaskNotes";
 import ChatHistoryDialog from "./ChatHistoryDialog";
 import SidebarResizeHandle from "./SidebarResizeHandle";
 import { useChatHistory } from "./use-chat-history";
 import { ProgressBatcher, type ProgressEnvelope } from "./progress-batcher";
 import DetailCardModal, { isTopmostOverlay } from "./DetailCardModal";
 import MemoPage from "./MemoPage";
-import type { Memo, MemoAttachment } from "../shared/memo";
+import { MAX_MEMO_ATTACHMENTS, MAX_MEMO_BATCH_BYTES, MAX_MEMO_FILE_BYTES, type Memo, type MemoAttachment } from "../shared/memo";
 import RecurringProposalDetails from "./RecurringProposalDetails";
 import ChatPage, {
   type ConversationMessage,
@@ -139,6 +140,11 @@ const zh: Record<string, string> = {
   Attachments: "附件",
   "Ask about this todo": "引用这条待办提问",
   "Add attachments in conversation": "在对话中补充附件",
+  "Paste an image": "粘贴图片",
+  "Double-click to preview": "双击预览",
+  "Remove attachment": "移除附件",
+  "Attachment removed": "附件已移除",
+  "The pasted images exceed the attachment limits.": "粘贴的图片超过附件数量或大小限制。",
   Today: "今天",
   Calendar: "日历",
   Anytime: "随时",
@@ -414,7 +420,7 @@ export default function App() {
   const quickTaskInput = useRef<HTMLInputElement>(null);
   const [taskTag, setTaskTag] = useState("");
   const [taskSort, setTaskSort] = useState("priority");
-  useEffect(() => { setTaskTag(""); setTaskSort("date"); }, [view]);
+  useEffect(() => { setTaskTag(""); setTaskSort("priority"); }, [view]);
   const mac = window.telldo.platform === "darwin";
   const keyHint = (id: ShortcutId) => shortcutLabel(id, mac);
   function resetChatDraft() {
@@ -607,7 +613,8 @@ export default function App() {
     proposal = data?.proposals.find((p) => p.id === proposalId);
   const workspaceRows = rows.filter(({ task }) => !taskTag || task.tags.includes(taskTag)).sort((a, b) => {
     if (taskSort === "title") return a.task.title.localeCompare(b.task.title, isZh ? "zh-CN" : "en");
-    if (taskSort === "priority" && currentList) return { high: 0, medium: 1, low: 2, none: 3 }[a.task.priority] - { high: 0, medium: 1, low: 2, none: 3 }[b.task.priority];
+    if (taskSort === "priority" && currentList)
+      return compareTasksByPriority(a.task, b.task);
     return 0;
   });
   const activeRows = workspaceRows.filter(({ task }) => task.status !== "done");
@@ -762,16 +769,23 @@ export default function App() {
     lastListId.current = task.list_id;
     openConversation();
   }
-  async function ask(continuation?: Proposal) {
+  async function ask(continuation?: Proposal, option?: { messageId: string; index: number }) {
     const files = continuation ? [] : draftAttachments;
     const sendingReferences = continuation ? [] : references;
+    const lastMessage = messages.at(-1);
+    const question = !continuation && !files.length && !sendingReferences.length &&
+      lastMessage?.role === "assistant" && lastMessage.state === "completed" &&
+      lastMessage.awaitingReply ? lastMessage : undefined;
+    const choice = option && question?.id === option.messageId ? question.replyOptions?.[option.index] : undefined;
+    if (option && (!choice || speech.trim())) return;
+    const userText = choice ?? speech.trim();
     const request = continuation
       ? continuation.source_text
-      : speech.trim() ||
+      : userText ||
         (files.length
           ? isZh
-            ? "请读取这些内容，有明确要做的事就记为待办，否则保存内容。"
-            : "Read this content. Capture a todo if it contains a clear action; otherwise keep the content."
+            ? "把这些内容记为待办，保留原件。"
+            : "Save this as a todo and keep the originals attached."
           : sendingReferences.length
             ? isZh
               ? "请帮我回顾引用的内容。"
@@ -806,13 +820,11 @@ export default function App() {
             ? `\n[Proposal status: ${m.proposalId === continuation?.id ? "applied" : data?.proposals.find((p) => p.id === m.proposalId)?.status || "unknown"}]`
             : ""),
       }));
-    const historyCaptureIds = [
-      ...new Set(
-        messages
-          .filter((m) => m.role === "user" && m.captureId)
-          .map((m) => m.captureId!),
-      ),
-    ].slice(-2);
+    // The host reads task cards from this chat. Flush the completed history
+    // before adding this turn's working message, even for an immediate reply.
+    const savedHistory = !continuation && !sendingReferences.length
+      ? saveChat().catch(() => {})
+      : undefined;
     const recentReferences = [
       ...messages
         .filter((m) => m.role === "user")
@@ -839,7 +851,7 @@ export default function App() {
               id: crypto.randomUUID(),
               turnId: requestId,
               role: "user" as const,
-              content: speech.trim(),
+              content: userText,
               references: sendingReferences,
               attachments: files.map(({ id, name, kind, previewUrl }) => ({
                 id,
@@ -861,6 +873,7 @@ export default function App() {
       },
     ]);
     try {
+      await savedHistory;
       let captureId: string | undefined;
       if (files.length) {
         const fingerprint = request + "|" + files.map((f) => f.id).join("|");
@@ -912,11 +925,17 @@ export default function App() {
         continuation?.id,
         {
           captureId,
+          captureOnly: !userText && files.length > 0 && !sendingReferences.length,
           chatId,
+          replyToMessageId: question?.id,
+          replyOptionIndex: option?.index,
           references: continuation
             ? undefined
             : sendingReferences.map(({ kind, id, asTask }) => ({ kind, id, ...(asTask ? { asTask: true } : {}) })),
           recentReferences,
+          recentImageCaptureId: [...messages].reverse().find(
+            (m) => m.role === "user" && m.captureId && !excluded.has(m.turnId || m.id) && m.attachments?.some((a) => a.kind === "image"),
+          )?.captureId,
         },
       );
       retryCapture.current = null;
@@ -932,6 +951,8 @@ export default function App() {
                 memoIds: reply.memoIds,
                 sources: reply.sources,
                 appliedProposalIds: reply.appliedProposalIds,
+                awaitingReply: reply.awaitingReply,
+                replyOptions: reply.replyOptions,
                 state: "completed",
                 activities: reply.activities || m.activities,
                 finishedAt: Date.now(),
@@ -1248,6 +1269,7 @@ export default function App() {
             connectionReason={data.capabilities?.reason}
             review={setProposalId}
             send={() => void ask()}
+            chooseReply={(messageId, index) => void ask(undefined, { messageId, index })}
             cancel={() => void cancelConversation()}
             settings={() => setSettingsOpen(true)}
           />
@@ -1435,7 +1457,7 @@ export default function App() {
                       }}
                       requestDelete={() =>
                         setConfirm({
-                          message: t("Delete this task and its subtasks?") + (isZh ? " 关联的原始资料和附件会保留，需在时间线单独删除。" : " Linked source material and attachments are kept; delete them separately in Timeline."),
+                          message: t("Delete this task and its subtasks?"),
                           run: async () => {
                             await api("deleteTask", item.id, item.version);
                             close();
@@ -1624,7 +1646,7 @@ export default function App() {
           selectTask={setSelected}
           requestDelete={() =>
             setConfirm({
-              message: t("Delete this task and its subtasks?") + (isZh ? " 关联的原始资料和附件会保留，需在时间线单独删除。" : " Linked source material and attachments are kept; delete them separately in Timeline."),
+              message: t("Delete this task and its subtasks?"),
               run: async () => {
                 await api("deleteTask", task.id, task.version);
                 setSelected(null);
@@ -1803,7 +1825,17 @@ function TaskDetail({
   onAsk?: (task: Task) => void;
 }) {
   const attachmentInput = useRef<HTMLInputElement>(null);
-  const [imagePreview, setImagePreview] = useState<MemoAttachment | null>(null);
+  const noteEditor = useRef<TaskNotesHandle>(null);
+  const [imagePreview, setImagePreview] = useState<{ src: string; name: string } | null>(null);
+  const [initialNotes] = useState<TaskNotesValue>(() => ({
+    text: task.notes,
+    images: task.noteImages ?? (task.attachments ?? []).flatMap(file =>
+      file.kind === "image" ? [{ id: file.id, offset: task.notes.length }] : []),
+  }));
+  const [notes, setNotes] = useState(initialNotes);
+  const otherAttachments = task.attachments?.filter(file => file.kind !== "image") ?? [];
+  const notesChanged = notes.text !== initialNotes.text ||
+    JSON.stringify(notes.images) !== JSON.stringify(initialNotes.images);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<TaskPatch>({ ...task }),
@@ -1818,10 +1850,10 @@ function TaskDetail({
     (o) => o.series_id === series?.id,
   );
   const hasChanges =
+    notesChanged ||
     (
       [
         "title",
-        "notes",
         "list_id",
         "priority",
         "due_kind",
@@ -1839,13 +1871,19 @@ function TaskDetail({
       setSaveError("");
       setSaving(true);
       try {
+        const imageIds = new Set(notes.images.map(image => image.id));
+        const noteEdit = notesChanged ? {
+          images: notes.images,
+          removed: [...new Set(initialNotes.images.map(image => image.id))].filter(id => !imageIds.has(id)),
+          uploads: await noteEditor.current!.uploads(notes.images),
+        } : undefined;
         await api(
           "saveTaskSchedule",
           task.id,
           task.version,
           {
             title: draft.title,
-            notes: draft.notes,
+            notes: notes.text,
             list_id: draft.list_id,
             priority: draft.priority,
             ...{
@@ -1869,6 +1907,7 @@ function TaskDetail({
             tzid: draft.time_zone || series?.tzid || zone,
             exdates: series?.exdates || [],
           } : null,
+          noteEdit,
         );
         close();
       } catch (error) {
@@ -1878,11 +1917,42 @@ function TaskDetail({
         setSaving(false);
       }
     }, "Saved");
+  function changeAttachments(operation: () => Promise<unknown>, message: string) {
+    setSaveError("");
+    void act(async () => {
+      try {
+        await operation();
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    }, message);
+  }
+  function insertNoteImages(images: File[]) {
+    if (saving) return;
+    if (
+      images.length > MAX_MEMO_ATTACHMENTS ||
+      images.some(file => file.size > MAX_MEMO_FILE_BYTES) ||
+      images.reduce((total, file) => total + file.size, 0) > MAX_MEMO_BATCH_BYTES
+    ) {
+      setSaveError(t("The pasted images exceed the attachment limits."));
+      return;
+    }
+    setSaveError("");
+    noteEditor.current?.insertImages(images);
+  }
+  function pasteTaskImages(event: ClipboardEvent) {
+    const images = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith("image/"));
+    if (!images.length) return;
+    event.preventDefault();
+    insertNoteImages(images);
+  }
   return (
     <DetailCardModal
       className="detail task-detail-card"
       labelledBy="task-card-heading"
       close={close}
+      onPaste={pasteTaskImages}
     >
       <div className="task-card-header">
         <div className="task-card-context">
@@ -1921,35 +1991,36 @@ function TaskDetail({
             {t("Recurring template")}
           </div>
         )}
-        <TaskNotes value={draft.notes || ""} onChange={value => set("notes", value)}
-          label={t("Notes")} placeholder={t("Add a little context…")} more={t("Show more")} less={t("Show less")} />
-        {!!task.attachments?.length && (
+        <TaskNotes ref={noteEditor} initial={initialNotes} files={task.attachments ?? []}
+          onChange={setNotes} onPreview={setImagePreview} label={t("Notes")}
+          placeholder={t("Add a little context…")} previewLabel={t("Double-click to preview")}
+          more={t("Show more")} less={t("Show less")} />
+        {!!otherAttachments.length && (
           <section className="detail-section task-attachment-section">
             <div className="task-attachments">
-              {task.attachments?.map((file) => (
-                <button
-                  key={file.id}
-                  className={file.kind === "image" ? "task-attachment-image" : "task-attachment-file"}
-                  aria-label={file.kind === "image" ? `${t("Preview image")}: ${file.name}` : file.name}
-                  onClick={() => file.kind === "image" ? setImagePreview(file) :
-                    void api("memoOpen", file.id).catch((e) =>
-                      act(async () => {
-                        throw e;
-                      }),
-                    )
-                  }
-                  title={file.kind === "image" ? undefined : file.name}
-                >
-                  {file.kind === "image" ? (
-                    <img
-                      src={`telldo-memo://attachment/${file.id}`}
-                      alt={file.name}
-                    />
-                  ) : (
-                    <Paperclip size={17} />
-                  )}
-                  {file.kind !== "image" && <span>{file.name}</span>}
-                </button>
+              {otherAttachments.map(file => (
+                <div className="task-attachment-item" key={file.id}>
+                  <button
+                    type="button"
+                    className="task-attachment-file"
+                    title={file.name}
+                    onClick={() => void api("memoOpen", file.id).catch(error => setSaveError(String(error)))}
+                  >
+                    <Paperclip size={17} /><span>{file.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="task-card-icon task-card-delete task-attachment-remove"
+                    aria-label={`${t("Remove attachment")}: ${file.name}`}
+                    title={t("Remove attachment")}
+                    onClick={() => changeAttachments(
+                      () => api("removeTaskAttachment", task.id, file.id),
+                      "Attachment removed",
+                    )}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               ))}
             </div>
           </section>
@@ -2137,6 +2208,7 @@ function TaskDetail({
             </div>
           </details>
         )}
+        <TaskActivity task={task} lists={data.lists} zone={zone} isZh={t("General") === "通用"} />
       </div>
       <div className="task-card-footer">
         <button
@@ -2151,7 +2223,7 @@ function TaskDetail({
           <button
             className="task-card-icon"
             aria-label={t("Add attachments in conversation")}
-            title={t("Add attachments in conversation")}
+            title={`${t("Add attachments in conversation")} · ${t("Paste an image")} (${window.telldo.platform === "darwin" ? "⌘V" : "Ctrl+V"})`}
             onClick={() => attachmentInput.current?.click()}
           >
             <Paperclip size={17} />
@@ -2174,11 +2246,12 @@ function TaskDetail({
         multiple
         onChange={(event) => {
           const files = Array.from(event.target.files || []);
-          if (files.length) onAttach?.(task, files);
+          if (files.length && files.every(file => file.type.startsWith("image/"))) insertNoteImages(files);
+          else if (files.length) onAttach?.(task, files);
           event.target.value = "";
         }}
       />
-      {imagePreview && <ImagePreview src={`telldo-memo://attachment/${imagePreview.id}`} alt={imagePreview.name} close={() => setImagePreview(null)} />}
+      {imagePreview && <ImagePreview src={imagePreview.src} alt={imagePreview.name} close={() => setImagePreview(null)} />}
     </DetailCardModal>
   );
 }

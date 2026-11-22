@@ -16,7 +16,6 @@ function SingleFilter({label, options, value, onChange}: {label:string; options:
 export default function TimelineFilters({value, change, lists, isZh, zone, count}: {value: Filters; change:(v:Filters)=>void; lists:{id:string;name:string}[];isZh:boolean;zone:string;count:number}) {
  const t=(zh:string,en:string)=>isZh?zh:en, patch=(p:Partial<Filters>)=>change({...value,...p});
  const listOptions=[...lists,{id:"__unassigned",name:t("未归属","Unassigned")}];
- const kinds=[{id:"task",name:t("任务","Tasks")},{id:"memo",name:t("收集内容","Collected content")}];
  const attachments=[{id:"image",name:t("含图片","With images")},{id:"file",name:t("含文件","With files")}];
  const extras=[{id:"none",name:t("无附件","No attachments")},{id:"pdf",name:"PDF"},{id:"document",name:t("文档","Documents")},{id:"audio",name:t("音频","Audio")},{id:"video",name:t("视频","Video")},{id:"other",name:t("其他文件","Other files")}];
  const now=DateTime.now().setZone(zone), anchor=DateTime.fromISO(value.anchor,{zone});
@@ -25,14 +24,13 @@ export default function TimelineFilters({value, change, lists, isZh, zone, count
  const monthLabel=value.period==="month" && anchor.toFormat("yyyy-MM")!==now.toFormat("yyyy-MM")?t("按月","Month"):t("本月","This month");
  const range=timelineRange(value,zone), invalid=!!range && range.start>range.end;
  const clear=()=>change({...defaultTimelineFilters(zone),scope:value.scope});
- const active=value.lists.length+value.kinds.length+value.attachments.length+Number(value.period!=="all")+Number(!!value.search);
+ const active=value.lists.length+value.attachments.length+Number(value.period!=="all")+Number(!!value.search);
  const chip=(key:string,text:string,remove:()=>void)=><button className="timeline-filter-chip" key={key} onClick={remove} aria-label={`${t("移除筛选","Remove filter")}: ${text}`}>{text}<X size={11}/></button>;
  function move(direction:number){const date=DateTime.fromISO(value.anchor,{zone});patch({anchor:date.plus(value.period==="day"?{days:direction}:value.period==="week"?{weeks:direction}:{months:direction}).toISODate()!});}
  return <div className="timeline-filter-area">
   <div className="timeline-filter-controls">
    <MultiFilter label={t("全部清单","All lists")} options={listOptions} value={value.lists} onChange={v=>patch({lists:v})}/>
    <SingleFilter label={t("时间范围","Time range")} options={[["all",t("全部时间","All time")],["day",dayLabel],["week",weekLabel],["month",monthLabel],["custom",t("自定义日期","Custom dates")]].map(([id,name])=>({id,name}))} value={value.period} onChange={period=>patch({period:period as Filters["period"],anchor:DateTime.now().setZone(zone).toISODate()!})}/>
-   <MultiFilter label={t("全部记录类型","All record types")} options={kinds} value={value.kinds} onChange={v=>patch({kinds:v as Filters["kinds"]})}/>
    <MultiFilter label={t("不限附件","Any attachment")} options={attachments} value={value.attachments.filter(v=>v==="image" || v==="file")} onChange={v=>patch({attachments:[...value.attachments.filter(v=>v!=="image" && v!=="file"),...v] as Filters["attachments"]})}/>
    <MultiFilter label={t("更多筛选","More filters")} options={extras} value={value.attachments.filter(v=>v!=="image" && v!=="file")} onChange={v=>patch({attachments:[...value.attachments.filter(v=>v==="image" || v==="file"),...v] as Filters["attachments"]})}/>
   </div>
@@ -41,7 +39,6 @@ export default function TimelineFilters({value, change, lists, isZh, zone, count
   </div>}
   <div className="timeline-filter-summary" aria-live="polite">
    {value.lists.map(id=>chip(`list-${id}`,listOptions.find(l=>l.id===id)?.name || t("已删除清单","Deleted list"),()=>patch({lists:value.lists.filter(v=>v!==id)})))}
-   {value.kinds.map(id=>chip(`kind-${id}`,kinds.find(k=>k.id===id)!.name,()=>patch({kinds:value.kinds.filter(v=>v!==id)})))}
    {range && chip("period",`${range.start}${range.start!==range.end?` — ${range.end}`:""}`,()=>patch({period:"all"}))}
    {value.attachments.map(id=>chip(`file-${id}`,[...attachments,...extras].find(a=>a.id===id)!.name,()=>patch({attachments:value.attachments.filter(v=>v!==id)})))}
    {value.search && chip("search",value.search,()=>patch({search:""}))}

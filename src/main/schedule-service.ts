@@ -27,6 +27,17 @@ export class ScheduleService {
       CREATE TABLE IF NOT EXISTS occurrences(series_id TEXT NOT NULL REFERENCES recurrences(id) ON DELETE CASCADE,occurrence_key TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'todo',due_date TEXT NOT NULL,due_at TEXT,override_date TEXT,completed_at TEXT,PRIMARY KEY(series_id,occurrence_key));
       CREATE TABLE IF NOT EXISTS notification_log(id TEXT PRIMARY KEY,target_id TEXT NOT NULL,fire_at TEXT NOT NULL,fired_at TEXT,suppressed INTEGER NOT NULL DEFAULT 0,UNIQUE(target_id,fire_at));`);
     this.migrateOccurrences();
+    db.exec(`CREATE TABLE IF NOT EXISTS task_schedule_activity(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,at TEXT NOT NULL,kind TEXT NOT NULL,before_json TEXT,after_json TEXT);
+      CREATE INDEX IF NOT EXISTS task_schedule_activity_task ON task_schedule_activity(task_id,at DESC);
+      CREATE TRIGGER IF NOT EXISTS telldo_recurrence_add AFTER INSERT ON recurrences BEGIN
+        INSERT INTO task_schedule_activity VALUES(lower(hex(randomblob(16))),NEW.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'repeat',NULL,json_object('rrule',NEW.rrule,'dtstart',NEW.dtstart,'tzid',NEW.tzid,'until',NEW.until,'count',NEW.count)); END;
+      CREATE TRIGGER IF NOT EXISTS telldo_recurrence_edit AFTER UPDATE OF rrule,dtstart,tzid,until,count ON recurrences WHEN OLD.rrule IS NOT NEW.rrule OR OLD.dtstart IS NOT NEW.dtstart OR OLD.tzid IS NOT NEW.tzid OR OLD.until IS NOT NEW.until OR OLD.count IS NOT NEW.count BEGIN
+        INSERT INTO task_schedule_activity VALUES(lower(hex(randomblob(16))),NEW.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'repeat',json_object('rrule',OLD.rrule,'dtstart',OLD.dtstart,'tzid',OLD.tzid,'until',OLD.until,'count',OLD.count),json_object('rrule',NEW.rrule,'dtstart',NEW.dtstart,'tzid',NEW.tzid,'until',NEW.until,'count',NEW.count)); END;
+      CREATE TRIGGER IF NOT EXISTS telldo_recurrence_remove AFTER DELETE ON recurrences BEGIN
+        INSERT INTO task_schedule_activity VALUES(lower(hex(randomblob(16))),OLD.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'repeat',json_object('rrule',OLD.rrule,'dtstart',OLD.dtstart,'tzid',OLD.tzid,'until',OLD.until,'count',OLD.count),NULL); END;
+      CREATE TRIGGER IF NOT EXISTS telldo_occurrence_activity AFTER INSERT ON occurrence_audit BEGIN
+        INSERT INTO task_schedule_activity SELECT NEW.id,task_id,NEW.at,'occurrence',NEW.before_json,NEW.after_json FROM recurrences WHERE id=NEW.series_id; END;`);
+
   }
   private migrateOccurrences() {
     const columns = new Set(

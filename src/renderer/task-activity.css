@@ -1,0 +1,12 @@
+.task-activity-section { margin-top: 8px; }
+.task-activity-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 14px 0; color: var(--faint); font-size: 11px; line-height: 1.5; }
+.task-activity-list { display: flex; flex-direction: column; gap: 15px; padding: 4px 0 18px 30px; color: var(--secondary); font-size: 12px; line-height: 1.6; }
+.task-activity-item { display: grid; grid-template-columns: 125px minmax(0,1fr); gap: 14px; }
+.task-activity-item time { color: var(--faint); font-size: 11px; }
+.task-activity-changes { margin-top: 3px; color: var(--faint); overflow-wrap: anywhere; }
+.task-activity-changes details summary { cursor: pointer; }
+.task-activity-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-activity-notes p { margin: 7px 0; }
+.task-activity-list > p { margin: 0; color: var(--faint); }
+.task-activity-list button { padding: 0; border: 0; background: transparent; color: var(--brand); font-size: 12px; }
+@media (max-width: 600px) { .task-activity-item { grid-template-columns: 1fr; gap: 2px; } }

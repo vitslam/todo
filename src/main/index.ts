@@ -1,7 +1,10 @@
 import { NotificationService, notificationTarget, type NotificationTarget } from "./notification-service";
 import { ChatHistory } from "./chat-history";
+import { newTaskIntent, referredToRecentTask, resolveListReply, taskChangeIntent, workListForCapture } from "./chat-task-intent";
+import type { ConversationMessage } from "../shared/chat-history";
+import { parseReplyOptions } from "../shared/proposal";
 import { ModelRoundProgress } from "./model-round-progress";
-import { chatSources } from "./chat-sources";
+import { appliedTaskSources, chatSources } from "./chat-sources";
 import type { ContextScheduleItem } from "./context-repository";
 import { PermissionSession } from "./permission-session";
 import { searchProgress } from "./retrieval-progress";
@@ -11,6 +14,7 @@ import type { AIInputAttachment } from "../shared/ai-input";
 import { MemoService } from "./memo-service";
 import type { Memo } from "../shared/memo";
 import type { AIActivity, AIProgress } from "../shared/ai-progress";
+import type { ChatReply } from "../shared/conversation";
 import { DateTime } from "luxon";
 import {
   app,
@@ -29,6 +33,7 @@ import {
 import { join } from "node:path";
 import { readFile, mkdir, stat, writeFile } from "node:fs/promises";
 import { TaskService } from "./task-service";
+import { prepareLatestTaskActivity } from "./task-activity";
 import { CalendarService } from "./calendar-service";
 import type { ScheduleService } from "./schedule-service";
 import { CodexAdapter } from "./codex-adapter";
@@ -38,7 +43,7 @@ import {
   localDay,
   taskFromOccurrence,
 } from "../shared/dates";
-import type { Settings, Capabilities } from "../shared/types";
+import type { Settings, Capabilities, Proposal } from "../shared/types";
 
 app.setName("Telldo");
 protocol.registerSchemesAsPrivileged([
@@ -308,27 +313,51 @@ function resolveReference(ref: ExplicitReference) {
     memo: undefined as Memo | undefined,
   };
 }
-function proposalTaskTargets(
-  proposal: ReturnType<TaskService["applyProposal"]>,
-) {
-  const created = service.db
-    .prepare(
-      "SELECT entity FROM audit_log WHERE proposal_id=? AND action='create' AND undo_of IS NULL ORDER BY rowid",
-    )
-    .all(proposal.id) as { entity: string }[];
-  let index = 0;
-  return proposal.actions.map((action) =>
-    action.type === "create" ||
-    action.type === "create_recurring" ||
-    action.type === "add_subtask"
-      ? created[index++]?.entity
-      : action.target_id,
-  );
+function taskResultSources(proposals: Iterable<Proposal>) {
+  return appliedTaskSources(service, proposals, id => memos.taskAttachments(id));
+}
+function proposalQuestion(proposal: ReturnType<TaskService["applyProposal"]>) {
+  try {
+    const response = JSON.parse(proposal.model_raw);
+    if (response?.awaiting_reply === true) return { replyOptions: parseReplyOptions(response.reply_options) };
+  } catch {
+    // Older/manual proposals may not have a structured model response.
+  }
+  return undefined;
+}
+function readChatMessages(chatId: unknown): ConversationMessage[] {
+  if (typeof chatId !== "string" || !/^[a-f0-9-]{36}$/i.test(chatId)) return [];
+  try {
+    return chatHistory.load(chatId)?.messages ?? [];
+  } catch {
+    return [];
+  }
+}
+function latestChatTaskCards(messages: ConversationMessage[]): string[] {
+  // Use the latest message that actually showed tasks. Plain replies and
+  // clarifications after it should not drop the task being discussed.
+  for (const message of messages.slice(-12).reverse()) {
+    if (message.role !== "assistant" || message.error ||
+        (message.state && message.state !== "completed")) continue;
+    const ids = message.sources?.filter(source => source.kind === "task").map(source => source.id) ?? [];
+    if (ids.length) return [...new Set(ids)].slice(0, 6);
+
+    // Some older chats only stored an applied change card with its proposal ID.
+    const proposalIds = [...(message.appliedProposalIds ?? []), message.proposalId].filter(Boolean);
+    if (!proposalIds.length) continue;
+    const proposals = service.listProposals().filter(proposal => proposalIds.includes(proposal.id));
+    const targets = proposals.filter(proposal => proposal.status === "applied")
+      .flatMap(proposal => service.proposalTaskTargets(proposal))
+      .filter((id): id is string => !!id);
+    if (targets.length || proposals.some(proposal => proposal.status === "pending"))
+      return [...new Set(targets)].slice(0, 6);
+  }
+  return [];
 }
 function bindProposalAssets(
   proposal: ReturnType<TaskService["applyProposal"]>,
 ) {
-  const targets = proposalTaskTargets(proposal);
+  const targets = service.proposalTaskTargets(proposal);
   const bindings = service.db
     .prepare("SELECT * FROM proposal_assets WHERE proposal_id=?")
     .all(proposal.id) as { action_index: number; attachment_id: string }[];
@@ -367,12 +396,18 @@ function bindProposalAssets(
 async function snapshot(range?: { start: string; end: string; zone: string }) {
   if (range) schedules.materializeRange(range.start, range.end, range.zone);
   else schedules.materialize();
+  const latestActivityAt = prepareLatestTaskActivity(service.db, memos.db);
   return {
     lists: service.listLists(),
-    tasks: service.listTasks().map((task) => ({
-      ...task,
-      attachments: memos.taskAttachments(task.id),
-    })),
+    tasks: service.listTasks().map(task => {
+      const attachments = memos.taskAttachments(task.id);
+      return {
+        ...task,
+        attachments,
+        latestActivityAt: latestActivityAt(task),
+        noteImages: memos.taskNoteImages(task.id, task.notes, attachments),
+      };
+    }),
     recurrences: schedules.listRecurrences(),
     occurrences: schedules.listOccurrences(),
     proposals: service.listProposals(),
@@ -382,8 +417,23 @@ async function snapshot(range?: { start: string; end: string; zone: string }) {
     capabilities,
   };
 }
+async function readTaskActivity(idInput: unknown, offsetInput: unknown) {
+      const id = String(idInput || "");
+      service.getTask(id);
+      const offset = Number(offsetInput || 0);
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) throw Error("Invalid activity offset");
+      const count = offset + 51;
+      const task = service.db.prepare("SELECT id,at,action AS kind,before_json,after_json FROM audit_log WHERE entity=? ORDER BY at DESC,rowid DESC LIMIT ?").all(id,count);
+      const schedule = service.db.prepare("SELECT id,at,kind,before_json,after_json FROM task_schedule_activity WHERE task_id=? ORDER BY at DESC,rowid DESC LIMIT ?").all(id,count);
+      const files = memos.db.prepare("SELECT id,at,kind,name FROM task_attachment_activity WHERE task_id=? ORDER BY at DESC,rowid DESC LIMIT ?").all(id,count);
+      const rows = [...task,...schedule,...files].sort((a,b)=>String(b.at).localeCompare(String(a.at)) || String(b.id).localeCompare(String(a.id)));
+      return {events: rows.slice(offset,offset+50).map(row=>({id:row.id,at:row.at,kind:row.kind,name:row.name,before:row.before_json ? JSON.parse(row.before_json) : null,after:row.after_json ? JSON.parse(row.after_json) : null})),hasMore:rows.length > offset+50};
+}
+
 async function dispatch(method: string, args: any[]) {
   switch (method) {
+    case "taskActivity":
+      return readTaskActivity(args[0], args[1]);
     case "notificationReady":
       rendererReady = true;
       deliverNotificationNavigation();
@@ -470,14 +520,30 @@ async function dispatch(method: string, args: any[]) {
       return service.deleteList(args[0]);
     case "createTask":
       return service.createTask(args[0]);
+    case "removeTaskAttachment": {
+      const task = service.getTask(args[0]);
+      memos.detachFromTask(task.id, [args[1]]);
+      return true;
+    }
     case "updateTask":
       return service.updateTask(args[0], args[1], args[2]);
     case "deleteTask":
       return service.deleteTask(args[0], args[1]);
     case "parseDate":
       return parseNaturalDate(args[0], zone());
-    case "saveTaskSchedule":
-      return service.saveTaskSchedule(args[0], args[1], args[2], args[3]);
+    case "saveTaskSchedule": {
+      const [id, version, patch, recurrence, noteEdit] = args;
+      const save = () => service.saveTaskSchedule(id, version, patch, recurrence);
+      if (noteEdit === undefined) return save();
+      const task = service.getTask(id);
+      if (task.version !== version)
+        throw Error("Task changed. Reopen it and try again / 任务已变更，请重新打开任务");
+      if (typeof patch?.notes !== "string" || patch.notes.length > 20000)
+        throw Error("Invalid or oversized note / 备注内容无效或过长");
+      const captureId = await memos.saveTaskNoteImages(id, patch.notes, noteEdit, save);
+      if (captureId) send("memo-changed", captureId);
+      return service.getTask(id);
+    }
     case "updateRecurring":
       return service.updateRecurring(args[0], args[1], args[2], args[3]);
     case "setRecurrence": {
@@ -521,8 +587,6 @@ async function dispatch(method: string, args: any[]) {
     }
     case "rejectProposal": {
       const result = service.rejectProposal(args[0]);
-      const capture = memos.captureForProposal(result.id);
-      if (capture) memos.publish(capture.id, { kind: "memo" });
       memos.clearProposal(result.id);
       send("memo-changed", null);
       return result;
@@ -536,8 +600,6 @@ async function dispatch(method: string, args: any[]) {
         .all(result.id) as { task_id: string; attachment_id: string }[];
       for (const effect of effects)
         memos.detachFromTask(effect.task_id, [effect.attachment_id]);
-      const capture = memos.captureForProposal(result.id);
-      if (capture) memos.publish(capture.id, { kind: "memo" });
       send("memo-changed", null);
       return result;
     }
@@ -571,6 +633,13 @@ async function dispatch(method: string, args: any[]) {
         () => aiCancelled,
       );
       const appliedProposalIds = permissionSession.appliedProposalIds;
+      const appliedProposals = new Map<string, Proposal>();
+      const resultSources = (otherSources: ChatReply["sources"] = []) => {
+        const { sources } = taskResultSources(appliedProposals.values());
+        const keys = new Set(sources.map(source => source.kind + ":" + source.id));
+        return [...sources, ...otherSources.filter(source =>
+          !keys.has(source.kind + ":" + source.id))].slice(0, 100);
+      };
       const assertRunning = () => {
         if (aiCancelled) throw Error("已停止 / Cancelled");
       };
@@ -593,6 +662,18 @@ async function dispatch(method: string, args: any[]) {
           throw Error(
             "Only an applied proposal can be continued / 请先确认并应用提案",
           );
+        if (continuation) {
+          appliedProposals.set(continuation.id, continuation);
+          const question = proposalQuestion(continuation);
+          if (question) return {
+            kind: "answer",
+            message: continuation.summary,
+            awaitingReply: true,
+            replyOptions: question.replyOptions,
+            appliedProposalIds: [...appliedProposals.keys()],
+            sources: resultSources(),
+          } satisfies ChatReply;
+        }
         const input = args[5] && typeof args[5] === "object" ? args[5] : {};
         const persisted = continuation
           ? (service.db
@@ -753,7 +834,7 @@ async function dispatch(method: string, args: any[]) {
         const recentReferences = parseReferences(input.recentReferences);
         for (const ref of recentReferences)
           knownRefs.set(`${ref.kind}:${ref.id}`, ref);
-        const text = continuation
+        const userText = continuation
           ? continuation.source_text
           : String(args[0] || "").trim() ||
             (explicitRefs.length
@@ -761,9 +842,63 @@ async function dispatch(method: string, args: any[]) {
               : currentCapture
                 ? "请结合这条消息中的附件内容帮我处理。"
                 : "");
-        if (!text || text.length > 4000)
+        if (!userText || userText.length > 4000)
           throw Error("Please enter text or select a reference");
         let lists = contexts.lists(30);
+        const recentMessages = !continuation && !explicitRefs.length
+          ? readChatMessages(input.chatId).filter(message => !requestId || message.turnId !== requestId)
+          : [];
+        const listReply = currentCapture ? undefined : resolveListReply(recentMessages, userText, lists);
+        const text = listReply?.title ?? userText;
+        const freshTask = newTaskIntent(text);
+        const captureTitle = freshTask?.title ?? (listReply ? text.trim() : undefined);
+        const destination = listReply?.list ?? workListForCapture(text, lists);
+        let replyToQuestion: string | undefined;
+        let replyingToEdit = false;
+        if (input.replyToMessageId !== undefined || input.replyOptionIndex !== undefined) {
+          const question = recentMessages.at(-1);
+          const option = input.replyOptionIndex;
+          if (!question || question.role !== "assistant" || question.id !== input.replyToMessageId ||
+              question.state !== "completed" || !question.awaitingReply ||
+              (option !== undefined && (!Number.isInteger(option) || question.replyOptions?.[option] !== userText)))
+            throw Error("This question is no longer active / 这条问题已不再等待回复");
+          if (!freshTask && !listReply) {
+            replyToQuestion = question.content;
+            const original = recentMessages.slice(0, -1).reverse().find(item => item.role === "user");
+            replyingToEdit = !!question.sources?.some(source => source.kind === "task") ||
+              (!!original && taskChangeIntent(original.content));
+          }
+        }
+        const canEditExisting = !freshTask && !listReply && (
+          taskChangeIntent(text) || replyingToEdit ||
+          explicitRefs.some(ref => ref.kind === "task")
+        );
+        const useRecentTaskCards = !freshTask && !listReply &&
+          (referredToRecentTask(text) || replyingToEdit);
+        const recentTaskCards: { position: number; taskId?: string }[] = [];
+        const recentTaskIds = useRecentTaskCards ? latestChatTaskCards(recentMessages) : [];
+        for (const [index, id] of recentTaskIds.entries()) {
+          const card: { position: number; taskId?: string } = { position: index + 1 };
+          try {
+            const task = service.getTask(id);
+            selectedTasks.set(id, task);
+            knownRefs.set(`task:${id}`, { kind: "task", id });
+            card.taskId = id;
+          } catch {
+            // Keep the position of a deleted card so later cards do not shift.
+          }
+          recentTaskCards.push(card);
+        }
+        // Load recent image pixels only for an explicit follow-up about them.
+        const recentImageId = input.recentImageCaptureId;
+        const refersToRecentImage = /(?:这|那|上|刚才|之前|前面|上一|最近).{0,12}(?:图|截图|照片|image|picture|photo)|(?:图|截图|照片).{0,12}(?:这|那|上|刚才|之前|前面|上一)|(?:this|that|previous|last|above|earlier)\s+(?:image|picture|photo|screenshot)/i.test(text);
+        if (!currentCapture && !explicitRefs.length && refersToRecentImage &&
+            typeof recentImageId === "string" && knownRefs.has(`memo:${recentImageId}`)) {
+          let imageIds: string[] = [];
+          try { imageIds = memos.get(recentImageId).attachments.filter((file) => file.kind === "image").map((file) => file.id); }
+          catch { /* The old capture may have been deleted. */ }
+          if (imageIds.length) await addReference({ kind: "memo", id: recentImageId, attachmentIds: imageIds });
+        }
         const appliedHistory: { role: "assistant"; content: string }[] = [];
         let searchCount = 0;
         let retrieved: Record<string, unknown> = {};
@@ -772,7 +907,7 @@ async function dispatch(method: string, args: any[]) {
           today: localDay(zone()),
           now: DateTime.now().setZone(zone()).toISO(),
           timeZone: zone(),
-          currentListId: args[1],
+          currentListId: destination?.id ?? args[1],
           permissionMode,
           lists,
           contextPhase: referencedRecords.length
@@ -782,6 +917,8 @@ async function dispatch(method: string, args: any[]) {
               : "plan",
           ...retrieved,
           tasks: [...selectedTasks.values()],
+          recentTaskCards,
+          replyToQuestion,
           memoSearchResults: [...selectedMemos.values()].filter(
             (m) =>
               !referencedRecords.some(
@@ -807,7 +944,7 @@ async function dispatch(method: string, args: any[]) {
             attachments: memos.taskAttachments(task.id),
           })),
           conversation: [
-            ...(Array.isArray(args[2]) ? args[2] : []),
+            ...(!freshTask && !listReply && Array.isArray(args[2]) ? args[2] : []),
             ...appliedHistory,
           ],
           ...(continuation
@@ -838,6 +975,10 @@ async function dispatch(method: string, args: any[]) {
           assertRunning();
           return result;
         };
+        const captureOnly = input.captureOnly === true && !explicitRefs.length &&
+          currentCapture && !currentCapture.body.trim() && currentCapture.attachments.length > 0
+          ? currentCapture
+          : undefined;
         while (true) {
           let result = await runModel();
           while (result.proposal.query) {
@@ -847,12 +988,25 @@ async function dispatch(method: string, args: any[]) {
             const query = result.proposal.query;
             retrievalReads++;
             if (query.entity === "record") {
-              const key = `${query.kind}:${query.id}`;
+              const key = `${query.kind === "task_activity" ? "task" : query.kind}:${query.id}`;
               if (!knownRefs.has(key))
                 throw Error(
                   "模型只能读取本轮检索到或你明确引用的记录 / Select a returned record to read its original",
                 );
-              await addReference(knownRefs.get(key)!);
+              if (query.kind === "task_activity") {
+                if (!/(历史|记录|改动|改过|修改|变化|(?:怎么|如何|何时|什么时候|哪天).{0,12}(?:改|变|设|调整|完成|重新打开)|history|activity|changes|changed)/i.test(text))
+                  throw Error("Task activity is available only when requested / 仅在询问历史时读取活动记录");
+                const history = await readTaskActivity(query.id, 0);
+                let budget = 12000, clipped = false;
+                const trim = (value: unknown): unknown => {
+                  if (typeof value === "string") { const result=value.slice(0,Math.min(500,budget)); budget-=result.length; if(result.length < value.length) clipped=true; return result; }
+                  if (Array.isArray(value)) { if(value.length > 30) clipped=true; return value.slice(0,30).map(trim); }
+                  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([key])=>["title","notes","status","priority","list_id","due_kind","due_date","due_at","time_zone","planned_date","reminder_at","tags","rrule","dtstart","tzid","until","count","occurrence_key","override_date","override_due_at","reminder_override","override_reminder_at"].includes(key)).map(([key,v])=>[key,trim(v)]));
+                  return value;
+                };
+                retrieved = {...retrieved, taskActivity:{taskId:query.id,events:history.events.slice(0,20).map(event=>({id:event.id,at:event.at,kind:event.kind,name:event.name,before:trim(event.before),after:trim(event.after)})),hasMore:history.hasMore || history.events.length > 20,truncated:clipped || budget <= 0}};
+                progress({type:"activity",id:`history-${++referenceRead}`,phase:"context",status:"completed",label:chinese?"已读取任务活动记录":"Read task activity"});
+              } else await addReference(knownRefs.get(key)!);
             } else {
               const searchId = `search-${++searchCount}`;
               const listName = lists.find(
@@ -885,52 +1039,56 @@ async function dispatch(method: string, args: any[]) {
           }
           const chosen = [...selectedTasks.values()];
           const response = result.proposal;
+          let modelRaw = result.raw;
+          const turnTaskIds = new Set(
+            [...appliedProposals.values()].flatMap(proposal => service.proposalTaskTargets(proposal)),
+          );
+          const unrequestedEdit = !canEditExisting && response.actions.some(
+            action => action.target_id && !turnTaskIds.has(action.target_id),
+          );
+          // Keep a clearly new request independent from earlier tasks, even if the model proposes an edit.
+          const fallbackTitle = captureTitle ?? captureOnly?.title;
+          if (fallbackTitle && !continuation && (unrequestedEdit || !response.actions.length)) {
+            const listId = destination?.id ?? lists.find(list => list.id === args[1])?.id ?? lists[0]?.id;
+            if (!listId) throw Error("请先创建一个清单 / Create a list first");
+            response.actions = [{
+              type: "create",
+              temp_id: "new-task",
+              patch: { title: fallbackTitle, list_id: listId },
+            }];
+            response.assetAssignments = undefined;
+            response.summary = fallbackTitle;
+            response.awaitingReply = undefined;
+            response.replyOptions = undefined;
+            modelRaw = JSON.stringify({ hostCreatedCapture: true, modelResponse: result.raw });
+          } else if (unrequestedEdit) {
+            throw Error(chinese
+              ? "这条消息未指定要修改的待办，现有任务未更改。"
+              : "This message did not specify an existing task to edit.");
+          }
+          if (destination && !continuation) {
+            for (const action of response.actions) {
+              if (action.type === "create" || action.type === "create_recurring")
+                action.patch.list_id = destination.id;
+            }
+          }
+          const assets = [...(response.assetAssignments ?? [])];
+          if (currentCapture?.attachments.length && response.actions.length === 1) {
+            const action = response.actions[0];
+            if (["create", "create_recurring", "add_subtask"].includes(action.type) &&
+                !assets.some(asset => asset.actionIndex === 0)) {
+              assets.push({ actionIndex: 0, attachmentIds: currentCapture.attachments.map(file => file.id) });
+            }
+          }
           const allowedAssets = new Set([
             ...inputFiles.map((f) => f.id),
-            ...chosen.flatMap((t) =>
-              memos.taskAttachments(t.id).map((f) => f.id),
-            ),
+            ...(!freshTask && !listReply && !captureOnly
+              ? chosen.flatMap(task => memos.taskAttachments(task.id).map(file => file.id))
+              : []),
           ]);
-          for (const id of [
-            ...(response.memo?.attachmentIds || []),
-            ...(response.assetAssignments || []).flatMap(
-              (a) => a.attachmentIds,
-            ),
-          ])
+          for (const id of assets.flatMap(asset => asset.attachmentIds))
             if (!allowedAssets.has(id))
               throw Error("Unknown attachment reference / 附件引用无效");
-          let memoId: string | undefined;
-          if (response.memo) {
-            const record = response.memo;
-            const capture =
-              currentCapture ||
-              readingCaptures.find((c) =>
-                c.attachments.some((a) => record.attachmentIds?.includes(a.id)),
-              );
-            if (capture)
-              memoId = memos.publish(capture.id, {
-                kind: "memo",
-                title: record.title,
-                summary: record.summary,
-                extracted_text: record.text,
-              }).id;
-            else {
-              const created = await memos.create({
-                text: explicitRefs.length ? record.text : text,
-                title: record.title,
-                source: "chat",
-                analysis_state: "ready",
-                idempotencyKey: `ai:${response.idempotency_key}`,
-              });
-              if (record.summary)
-                memos.setAnalysis(created.id, {
-                  analysis_state: "ready",
-                  summary: record.summary,
-                });
-              memoId = created.id;
-            }
-            send("memo-changed", memoId);
-          }
           if (!currentCapture && !explicitRefs.some(ref => ref.asTask) &&
               response.actions.some(action => ["create", "create_recurring", "add_subtask"].includes(action.type))) {
             currentCapture = await memos.stage({ text, source: "chat", analysis_state: "ready",
@@ -966,22 +1124,25 @@ async function dispatch(method: string, args: any[]) {
             ),
           };
           if (!response.actions.length) {
-            if (
-              currentCapture &&
-              !response.memo &&
-              !continuation &&
-              !appliedProposalIds.length
-            ) {
-              memos.publish(currentCapture.id, { kind: "memo" });
-              send("memo-changed", currentCapture.id);
+            if (currentCapture && !continuation) {
+              // Keep submitted attachments readable in the chat without adding a Timeline entry.
+              memos.publish(currentCapture.id, { kind: "task" });
             }
+            const taskResult = taskResultSources(appliedProposals.values());
+            const sources = taskResult.sources.length
+              ? taskResult.sources
+              : attachmentReply.sources;
             return {
-              kind: response.memo ? "memo" : "answer",
-              message: response.summary,
-              memoId,
+              kind: "answer",
+              message: taskResult.complete && !response.awaitingReply
+                ? ""
+                : response.summary,
+              awaitingReply: response.awaitingReply,
+              replyOptions: response.replyOptions,
               ...attachmentReply,
-              appliedProposalIds,
-              memoIds: [...selectedMemos.values()]
+              sources,
+              appliedProposalIds: [...appliedProposals.keys()],
+              memoIds: (taskResult.sources.length ? [] : [...selectedMemos.values()])
                 .filter(
                   (m) =>
                     selectedMemoIds.has(m.id) ||
@@ -1003,7 +1164,7 @@ async function dispatch(method: string, args: any[]) {
             const proposal = service.saveProposal(
               body,
               text,
-              result.raw,
+              modelRaw,
               chosen.map((t) => t.id),
             );
             service.db
@@ -1018,7 +1179,7 @@ async function dispatch(method: string, args: any[]) {
                   ),
                 ),
               );
-            for (const assignment of response.assetAssignments || [])
+            for (const assignment of assets)
               for (const id of assignment.attachmentIds)
                 service.db
                   .prepare(
@@ -1029,9 +1190,7 @@ async function dispatch(method: string, args: any[]) {
           })();
           if (currentCapture) {
             memos.linkProposal(currentCapture.id, proposal.id);
-            memos.publish(currentCapture.id, {
-              kind: response.memo ? "memo" : "task",
-            });
+            memos.publish(currentCapture.id, { kind: "task" });
             send("memo-changed", currentCapture.id);
           }
           if (permissionMode === "auto") {
@@ -1068,24 +1227,26 @@ async function dispatch(method: string, args: any[]) {
                   : `Applied 8 change steps. Review the next retained proposal to continue: ${proposal.summary}`,
                 proposalId: proposal.id,
                 ...attachmentReply,
-                appliedProposalIds,
-                memoId,
+                sources: resultSources(attachmentReply.sources),
+                appliedProposalIds: [...appliedProposals.keys()],
                 activities: [...activities.values()],
               };
             }
             if (decision.kind === "duplicate") {
+              appliedProposals.set(decision.proposal.id, decision.proposal);
               return {
                 kind: "answer",
                 message: chinese
                   ? "此更改已应用，未重复执行。"
                   : "This change was already applied; it was not repeated.",
                 ...attachmentReply,
-                appliedProposalIds,
-                memoId,
+                sources: resultSources(),
+                appliedProposalIds: [...appliedProposals.keys()],
                 activities: [...activities.values()],
               };
             }
             const applied = decision.proposal;
+            appliedProposals.set(applied.id, applied);
             bindProposalAssets(applied);
             send("changed", null);
             send("memo-changed", null);
@@ -1099,6 +1260,18 @@ async function dispatch(method: string, args: any[]) {
                 : "Changes applied automatically",
               detail: applied.summary,
             });
+            if (response.awaitingReply) {
+              return {
+                ...attachmentReply,
+                kind: "answer",
+                message: applied.summary,
+                awaitingReply: true,
+                replyOptions: response.replyOptions,
+                sources: resultSources(),
+                appliedProposalIds: [...appliedProposals.keys()],
+                activities: [...activities.values()],
+              };
+            }
             continuation = applied;
             appliedHistory.push({
               role: "assistant",
@@ -1109,7 +1282,7 @@ async function dispatch(method: string, args: any[]) {
             lists = contexts.lists(30);
             const changedIds = new Set([
               ...selectedTasks.keys(),
-              ...proposalTaskTargets(applied).filter(
+              ...service.proposalTaskTargets(applied).filter(
                 (id): id is string => !!id,
               ),
             ]);
@@ -1171,18 +1344,19 @@ async function dispatch(method: string, args: any[]) {
             kind: "proposal",
             message: proposal.summary,
             proposalId: proposal.id,
-            memoId,
             ...attachmentReply,
-            appliedProposalIds,
+            sources: resultSources(attachmentReply.sources),
+            appliedProposalIds: [...appliedProposals.keys()],
             activities: [...activities.values()],
           };
         }
       } catch (error) {
-        if (!appliedProposalIds.length) throw error;
+        if (!appliedProposals.size) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         return {
           kind: "answer",
-          appliedProposalIds,
+          sources: resultSources(),
+          appliedProposalIds: [...appliedProposals.keys()],
           activities: [...activities.values()],
           message: aiCancelled
             ? chinese

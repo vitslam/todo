@@ -480,10 +480,8 @@ export default function MemoPage({
     ...(scope === "all" ? memos : [])
       .filter(
         (memo) =>
-          !memo.task_ids?.some((id) =>
-            activeTaskIds.has(id),
-          ) &&
-          !(memo.capture_kind === "task" && memo.proposal_status === "pending"),
+          memo.capture_kind === "memo" &&
+          !memo.task_ids?.some(id => activeTaskIds.has(id)),
       )
       .map((memo) => ({
         kind: "memo" as const,
@@ -501,7 +499,7 @@ export default function MemoPage({
     })),
   ];
   const query = search.toLocaleLowerCase().trim();
-  const hasFilters = !!(query || filters.lists.length || filters.kinds.length || filters.attachments.length || filters.period !== "all");
+  const hasFilters = !!(query || filters.lists.length || filters.attachments.length || filters.period !== "all");
   const filtered = records.filter(record => {
     const listIds = record.kind === "task" ? [record.task.list_id] : [...new Set([
       ...(record.memo.list_id ? [record.memo.list_id] : []),
@@ -622,8 +620,8 @@ export default function MemoPage({
               className="memo-search-input"
               aria-label={t("搜索记录", "Search records")}
               placeholder={t(
-                "搜索做过的事与留下的内容",
-                "Search tasks and collected content",
+                "搜索任务与历史记录",
+                "Search tasks and history",
               )}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -657,11 +655,7 @@ export default function MemoPage({
         ) : !filtered.length ? (
           <div className="memo-empty">
             <div className="memo-empty-symbol">
-              {filters.kinds.length === 1 && filters.kinds[0] === "task" ? (
-                <CheckCheck size={24} strokeWidth={1.4} />
-              ) : (
-                <NotebookPen size={24} strokeWidth={1.4} />
-              )}
+              <CheckCheck size={24} strokeWidth={1.4} />
             </div>
             <h2>
               {hasFilters
@@ -675,8 +669,8 @@ export default function MemoPage({
                     "Try another search, or look through everything.",
                   )
                 : scope === "unfinished" ? t("当前没有待办任务。", "There are no to-dos right now.") : t(
-                    "完成一件待办，留下的一段文字或一张图片。\n以后想起时，都能沿着时间找回来。",
-                    "A task completed. A thought or an image kept.\nFind them here when you want to look back.",
+                    "完成后的任务和附件都可以在这里找回。",
+                    "Find completed tasks and their attachments here.",
                   )}
             </p>
             {hasFilters ? (

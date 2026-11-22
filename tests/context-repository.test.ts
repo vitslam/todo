@@ -37,6 +37,42 @@ function duplicateTasks(tasks: TaskService, sourceId: string, count: number) {
   })();
 }
 describe("bounded, read-only AI context queries", () => {
+  it("finds existing tag spelling and active usage within the requested list", () => {
+    const { tasks, repo, list } = fixture();
+    const other = tasks.createList("Other");
+    tasks.createTask({ title: "Open", list_id: list.id, tags: ["Labelx"] });
+    tasks.createTask({ title: "Done", status: "done", list_id: list.id, tags: ["Labelx"] });
+    tasks.createTask({ title: "Another list", list_id: other.id, tags: ["Labelx", "LabelX internal"] });
+    tasks.createTask({ title: "Backlog", list_id: list.id, tags: ["LabelX Backlog"] });
+    tasks.createTask({ title: "More backlog", list_id: list.id, tags: ["LabelX Backlog"] });
+    tasks.createTask({ title: "LabelX appears only in the title", list_id: list.id });
+    const deleted = tasks.createTask({ title: "Deleted", list_id: list.id, tags: ["LabelX legacy"] });
+    tasks.deleteTask(deleted.id, deleted.version);
+
+    const query = { entity: "tags" as const, keywords: "ＬＡＢＥＬＸ", list_id: list.id, limit: 1 };
+    expect(repo.retrieve(query)).toEqual({
+      queryResult: expect.objectContaining({ entity: "tags", total: 2, returned: 1, nextOffset: 1 }),
+      tagSearchResults: [{ name: "Labelx", taskCount: 2, todoCount: 1 }],
+    });
+    expect(repo.retrieve({ ...query, offset: 1 }).tagSearchResults).toEqual([
+      { name: "LabelX Backlog", taskCount: 2, todoCount: 2 },
+    ]);
+    expect(repo.retrieve({ entity: "tags", keywords: "labelx" }).tagSearchResults).toEqual([
+      { name: "Labelx", taskCount: 3, todoCount: 2 },
+      { name: "LabelX Backlog", taskCount: 2, todoCount: 2 },
+      { name: "LabelX internal", taskCount: 1, todoCount: 1 },
+    ]);
+  });
+  it("keeps old saved content searchable without indexing task and chat attachments as records", async () => {
+    const { memos, repo } = fixture();
+    const old = await memos.create({ text: "reference sample" });
+    const input = await memos.stage({ text: "reference sample", source: "chat" });
+    memos.publish(input.id, { kind: "task" });
+    expect(repo.memoInventory()).toEqual({ total: 1, included: 0 });
+    const result = repo.retrieve({ entity: "memos", keywords: "reference sample" });
+    expect(result.memoSearchResults?.map(record => record.id)).toEqual([old.id]);
+    expect(memos.get(input.id).body).toBe("reference sample");
+  });
   it("preserves every complete tag on search results, including the tag that matched", () => {
     const { tasks, repo, list } = fixture();
     const wanted = tasks.createTask({

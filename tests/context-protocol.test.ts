@@ -34,6 +34,55 @@ describe("bounded read protocol", () => {
     });
     expect(() => parseProposal(raw)).toThrow();
   });
+  it("allows an independent task edit followed by a question for the user", () => {
+    const result = parseAIResponse({
+      ...base,
+      summary: "Rename the task. Which tags should I add?",
+      awaiting_reply: true,
+      actions: [{ type: "update", target_id: "task", expected_version: 2, patch: { title: "New title" } }],
+    });
+    expect(result.awaitingReply).toBe(true);
+    expect(result.actions[0]).toMatchObject({ type: "update", target_id: "task", expected_version: 2 });
+  });
+  it("offers distinct bounded options only for questions awaiting a reply", () => {
+    const question = {
+      ...base, actions: [], awaiting_reply: true,
+      reply_options: ["Add LabelX", " Not now ", "Add LabelX"],
+    };
+    expect(parseAIResponse(question).replyOptions).toEqual(["Add LabelX", "Not now"]);
+    expect(parseAIResponse({ ...question, awaiting_reply: false }).replyOptions).toBeUndefined();
+    expect(parseAIResponse({ ...question, reply_options: ["Only one"] })).toMatchObject({ awaitingReply: true });
+    expect(parseAIResponse({ ...question, reply_options: ["Yes", "x".repeat(81)] }).replyOptions).toBeUndefined();
+  });
+  it("keeps context requests separate from questions for the user", () => {
+    const read = request({ entity: "tasks", status: "todo" });
+    expect(() => parseAIResponse({ ...read, awaiting_reply: true })).toThrow();
+    expect(parseAIResponse({ ...read, awaiting_reply: false }).query?.entity).toBe("tasks");
+  });
+  it("passes bounded tag lookups and sends only canonical names and usage counts", () => {
+    const query = { entity: "tags", keywords: "labelx", list_id: "work", limit: 6 };
+    expect(parseAIResponse(request(query)).query).toEqual(query);
+    for (const filters of [{ status: "todo" }, { priority: "high" }, { from: "2026-11-01" }])
+      expect(() => parseAIResponse(request({ ...query, ...filters }))).toThrow();
+    const result = {
+      contextPhase: "result",
+      queryResult: { entity: "tags", filters: { keywords: "labelx" }, total: 1, returned: 1 },
+      tagSearchResults: [{ name: "Labelx", taskCount: 4, todoCount: 3, taskIds: ["hidden"] }],
+    };
+    expect(conversationContext(result)).toMatchObject({
+      queryResult: { entity: "tags", total: 1 },
+      tagSearchResults: [{ name: "Labelx", taskCount: 4, todoCount: 3 }],
+    });
+    expect(conversationContext(result).tagSearchResults).toEqual([
+      { name: "Labelx", taskCount: 4, todoCount: 3 },
+    ]);
+    expect(conversationContext({ ...result, contextPhase: "plan" }).tagSearchResults).toBeUndefined();
+  });
+  it("permits a bounded task activity lookup for a known record ID", () => {
+    expect(parseAIResponse(request({entity: "record", kind: "task_activity", id: "task-id"})).query).toEqual({entity: "record", kind: "task_activity", id: "task-id"});
+    expect(conversationContext({contextPhase:"result",taskActivity:{taskId:"task-id",events:[],hasMore:false}}).taskActivity).toMatchObject({taskId:"task-id"});
+    expect(conversationContext({contextPhase:"plan",taskActivity:{taskId:"task-id"}}).taskActivity).toBeUndefined();
+  });
   it("allows stable record IDs without accepting filenames as source content", () => {
     expect(
       parseAIResponse(
