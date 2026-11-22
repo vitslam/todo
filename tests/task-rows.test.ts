@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareTasksByPriority, projectTaskRows } from "../src/shared/task-rows";
+import { compareTasksByPriority, groupListTaskRows, projectTaskRows } from "../src/shared/task-rows";
 import { taskInView } from "../src/shared/dates";
 import type { Occurrence, Recurrence, Task } from "../src/shared/types";
 const zone = "Asia/Shanghai", now = "2026-11-16T09:00:00+08:00";
@@ -14,6 +14,19 @@ const occurrences: Occurrence[] = Array.from({ length: 7 }, (_, i) => ({
   due_at: null, override_date: null, completed_at: now, status: "done",
 }));
 describe("task rows shared with sidebar counts", () => {
+  it("places subtasks immediately after their parent and keeps context when filtering", () => {
+    const parent = { ...task, id: "parent", status: "done" as const };
+    const child = { ...task, id: "child", parent_id: parent.id, tags: ["work"] };
+    const doneChild = { ...child, id: "done-child", status: "done" as const };
+    const other = { ...task, id: "other" };
+    const rows = [child, other, doneChild, parent].map(task => ({ task }));
+    const ids = (rows: {task: Task}[]) => rows.map(({ task }) => task.id);
+
+    expect(ids(groupListTaskRows(rows, false, "").active)).toEqual(["other", "parent", "child"]);
+    expect(ids(groupListTaskRows(rows, true, "work").active)).toEqual(["parent", "child", "done-child"]);
+    expect(ids(groupListTaskRows(rows.filter(row => row.task.id !== "child"), true, "").completed))
+      .toEqual(["parent", "done-child"]);
+  });
   it("orders equal-priority tasks by latest activity, using creation time without history", () => {
     const recentlyEdited = { ...task, id: "edited", priority: "medium" as const,
       latestActivityAt: "2026-11-20T00:00:00.000Z" };

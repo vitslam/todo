@@ -25,3 +25,29 @@ export function compareTasksByPriority(a: Task, b: Task): number {
     Date.parse(b.latestActivityAt || b.created_at) - Date.parse(a.latestActivityAt || a.created_at) ||
     Date.parse(b.created_at) - Date.parse(a.created_at);
 }
+
+/** Keep matching children next to their parent, even when the parent is only context. */
+export function groupListTaskRows(rows: TaskRow[], showDone: boolean, tag: string) {
+  const visible = ({ task }: TaskRow) =>
+    (showDone || task.status !== "done") && (!tag || task.tags.includes(tag));
+  const children = new Map<string, TaskRow[]>();
+  for (const row of rows) {
+    const parentId = row.task.parent_id;
+    if (!parentId || !visible(row)) continue;
+    const siblings = children.get(parentId);
+    if (siblings) siblings.push(row);
+    else children.set(parentId, [row]);
+  }
+  const active: TaskRow[] = [];
+  const completed: TaskRow[] = [];
+  for (const row of rows) {
+    if (row.task.parent_id) continue;
+    const nested = children.get(row.task.id) ?? [];
+    if (!visible(row) && !nested.length) continue;
+    const destination = row.task.status === "todo" || nested.some(child => child.task.status === "todo")
+      ? active
+      : completed;
+    destination.push(row, ...nested);
+  }
+  return { active, completed };
+}

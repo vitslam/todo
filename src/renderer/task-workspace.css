@@ -72,3 +72,30 @@
 .detail-choice-toolbar .detail-choice-dot, .detail-choice-toolbar-menu .detail-choice-dot { display: none; }
 .detail-choice-toolbar .detail-choice-value { min-width: 0; }
 .detail-choice-toolbar-menu { padding: 5px; border-radius: 9px; box-shadow: 0 8px 28px var(--shadow); }
+
+.content.task-workspace .task-list .task-child-row {
+  position: relative;
+  margin-inline-start: 24px;
+}
+.task-child-row::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -13px;
+  top: 0;
+  width: 9px;
+  height: 50%;
+  border: solid var(--border);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 4px;
+  pointer-events: none;
+}
+.task-child-row:dir(rtl)::before {
+  transform: scaleX(-1);
+}
+.content.task-workspace .task-list .task-row.task-drop-target {
+  outline: 1px solid var(--brand);
+  outline-offset: -1px;
+  background: var(--tint);
+}
+.task-workspace .task-list .task-row[draggable="true"] .task-body { cursor: grab; }
+.task-workspace .task-list .task-row[draggable="true"] .task-body:active { cursor: grabbing; }
