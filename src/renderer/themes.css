@@ -16,6 +16,8 @@
   --side-active: color-mix(in srgb, var(--side) 80%, var(--side-text));
   --composer: #fff;
   --shadow: #0000000a;
+  --priority-high: #b64e65;
+  --priority-medium: #a87a34;
 }
 :root[data-theme="forest"] {
   --brand: #527159;
@@ -59,6 +61,8 @@
   --side-active: color-mix(in srgb, var(--side) 80%, var(--side-text));
   --composer: #272727;
   --shadow: #00000025;
+  --priority-high: #ea8298;
+  --priority-medium: #dcb263;
 }
 :root[data-scheme="dark"][data-theme="forest"] {
   --brand: #a5c49c;
@@ -227,9 +231,6 @@ textarea:focus {
 }
 .check-button {
   border-color: var(--faint);
-}
-.check-button.high {
-  border-color: #bc8469;
 }
 .check-button:hover {
   border-color: var(--brand);

@@ -286,20 +286,21 @@ export class TaskService {
   listLists(): List[] {
     return this.db
       .prepare(
-        "SELECT * FROM lists WHERE archived_at IS NULL ORDER BY sort_order,created_at",
+        "SELECT * FROM lists WHERE archived_at IS NULL ORDER BY sort_order,created_at,id",
       )
       .all() as List[];
   }
   createList(name: string, color?: string): List {
     name = text(name);
-    color ??= nextListColor(this.listLists());
+    const lists = this.listLists();
+    color ??= nextListColor(lists);
     if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Invalid list color");
     const at = now();
     const value: List = {
       id: id(),
       name,
       color,
-      sort_order: this.listLists().length,
+      sort_order: (lists.at(-1)?.sort_order ?? -1) + 1,
       archived_at: null,
       created_at: at,
       updated_at: at,
@@ -339,6 +340,25 @@ export class TaskService {
       .prepare("UPDATE proposal_created_lists SET changed=1 WHERE list_id=?")
       .run(listId);
     return value;
+  }
+  reorderList(sourceId: string, targetId: string, position: "before" | "after"): void {
+    this.db.transaction(() => {
+      const lists = this.listLists();
+      const source = lists.find(list => list.id === sourceId);
+      const targetIndex = lists.findIndex(list => list.id === targetId);
+      if (!source || targetIndex === -1 || sourceId === targetId ||
+          (position !== "before" && position !== "after")) {
+        throw new Error("Invalid list reorder / 无法调整清单顺序");
+      }
+
+      const ordered = lists.filter(list => list.id !== sourceId);
+      const insertAt = ordered.findIndex(list => list.id === targetId) + Number(position === "after");
+      ordered.splice(insertAt, 0, source);
+      const writeRank = this.db.prepare("UPDATE lists SET sort_order=? WHERE id=?");
+      ordered.forEach((list, rank) => {
+        if (list.sort_order !== rank) writeRank.run(rank, list.id);
+      });
+    })();
   }
   deleteList(listId: string): void {
     this.db.transaction(() => {
@@ -573,6 +593,43 @@ export class TaskService {
       return updated;
     })();
   }
+  reorderTask(
+    sourceId: string,
+    sourceVersion: number,
+    targetId: string,
+    targetVersion: number,
+    position: "before" | "after",
+    initialIds?: string[],
+  ): void {
+    this.db.transaction(() => {
+      const source = this.getTask(sourceId);
+      const target = this.getTask(targetId);
+      this.assertVersion(source, sourceVersion);
+      this.assertVersion(target, targetVersion);
+      if (sourceId === targetId || source.list_id !== target.list_id ||
+          source.parent_id !== target.parent_id || source.priority !== target.priority ||
+          (position !== "before" && position !== "after")) {
+        throw new Error("Reorder sibling tasks with the same priority / 请在同级且优先级相同的任务间排序");
+      }
+
+      const tasks = this.db.prepare(
+        "SELECT id, sort_order FROM tasks WHERE list_id=? AND deleted_at IS NULL ORDER BY sort_order, created_at, id",
+      ).all(source.list_id) as Pick<Task, "id" | "sort_order">[];
+      const ranks = new Map(tasks.map(task => [task.id, task.sort_order]));
+      if (initialIds !== undefined && (!Array.isArray(initialIds) || initialIds.length !== tasks.length ||
+          new Set(initialIds).size !== tasks.length || initialIds.some(id => !ranks.has(id)))) {
+        throw new Error("Task list changed. Try again / 清单已变更，请重试");
+      }
+
+      const ordered = (initialIds ?? tasks.map(task => task.id)).filter(id => id !== sourceId);
+      ordered.splice(ordered.indexOf(targetId) + Number(position === "after"), 0, sourceId);
+      const writeRank = this.db.prepare("UPDATE tasks SET sort_order=? WHERE id=?");
+      ordered.forEach((id, rank) => {
+        if (ranks.get(id) !== rank) writeRank.run(rank, id);
+      });
+    })();
+  }
+
   updateTask(taskId: string, expectedVersion: number, input: TaskPatch): Task {
     return this.db.transaction(() => {
       const patch = parseTaskPatch(input);

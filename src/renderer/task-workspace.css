@@ -73,9 +73,13 @@
 .detail-choice-toolbar .detail-choice-value { min-width: 0; }
 .detail-choice-toolbar-menu { padding: 5px; border-radius: 9px; box-shadow: 0 8px 28px var(--shadow); }
 
-.content.task-workspace .task-list .task-child-row {
+.content.task-workspace .task-list .task-row {
   position: relative;
-  margin-inline-start: 24px;
+  --task-child-indent: 24px;
+}
+.content.task-workspace .task-list .task-child-row {
+  --task-row-indent: var(--task-child-indent);
+  margin-inline-start: var(--task-row-indent);
 }
 .task-child-row::before {
   content: "";
@@ -92,10 +96,55 @@
 .task-child-row:dir(rtl)::before {
   transform: scaleX(-1);
 }
-.content.task-workspace .task-list .task-row.task-drop-target {
+.task-row.task-drop-indented { --task-insert-indent: var(--task-child-indent); }
+.task-row:is(.task-drop-before, .task-drop-after)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: calc(var(--task-insert-indent, 0px) - var(--task-row-indent, 0px)) 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--brand);
+  pointer-events: none;
+}
+.task-row.task-drop-before::after { top: -1px; }
+.task-row.task-drop-after::after { bottom: -2px; }
+.content.task-workspace .task-list .task-row.task-drop-nest {
   outline: 1px solid var(--brand);
   outline-offset: -1px;
   background: var(--tint);
 }
 .task-workspace .task-list .task-row[draggable="true"] .task-body { cursor: grab; }
 .task-workspace .task-list .task-row[draggable="true"] .task-body:active { cursor: grabbing; }
+
+.task-workspace .task-detach-dropzone {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.task-workspace .task-detach-dropzone.is-active {
+  border-color: var(--brand);
+  background: var(--tint);
+  color: var(--text);
+}
+
+.sidebar .list-nav .nav-item[draggable="true"] { position: relative; cursor: grab; }
+.sidebar .list-nav .nav-item[draggable="true"]:active { cursor: grabbing; }
+.sidebar .list-nav .nav-item:is(.list-drop-before, .list-drop-after)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--side-text);
+  pointer-events: none;
+}
+.sidebar .list-nav .nav-item.list-drop-before::after { top: -1px; }
+.sidebar .list-nav .nav-item.list-drop-after::after { bottom: -1px; }

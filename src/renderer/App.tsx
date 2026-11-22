@@ -274,6 +274,8 @@ const zh: Record<string, string> = {
     "更改重复规则的日期或时区前，请先取消重复。",
 };
 type Row = { task: Task; occurrence?: Occurrence; template?: boolean };
+type InsertEdge = "before" | "after";
+type TaskDropIndicator = { id: string; kind: "nest" | InsertEdge; indented?: boolean };
 const api = <T,>(method: string, ...args: unknown[]) =>
   window.telldo.invoke<T>(method, ...args);
 function Modal({
@@ -419,14 +421,24 @@ export default function App() {
   const shortcutHandler = useRef<(id: ShortcutId) => boolean>(() => false);
   const quickTaskInput = useRef<HTMLInputElement>(null);
   const [taskTag, setTaskTag] = useState("");
-  const [taskSort, setTaskSort] = useState("priority");
-  const dragSource = useRef<Task | null>(null);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [listSortModes, setListSortModes] = useState<Record<string, string>>({});
+  const taskSort = listSortModes[view] ?? localStorage.getItem("telldo.list-sort." + view) ?? "priority";
+  function changeTaskSort(sort: string) {
+    setListSortModes(modes => ({ ...modes, [view]: sort }));
+    localStorage.setItem("telldo.list-sort." + view, sort);
+  }
+  const listDragSource = useRef<string | null>(null);
+  const reorderingList = useRef(false);
+  const [listDropTarget, setListDropTarget] = useState<{ id: string; position: InsertEdge } | null>(null);
+  const dragSource = useRef<{ task: Task; groupId: string } | null>(null);
+  const reorderingTask = useRef(false);
+  const [dropTarget, setDropTarget] = useState<TaskDropIndicator | null>(null);
+  const [detachDrop, setDetachDrop] = useState<"idle" | "ready" | "over">("idle");
   useEffect(() => {
     setTaskTag("");
-    setTaskSort("priority");
     dragSource.current = null;
     setDropTarget(null);
+    setDetachDrop("idle");
   }, [view]);
   const mac = window.telldo.platform === "darwin";
   const keyHint = (id: ShortcutId) => shortcutLabel(id, mac);
@@ -621,8 +633,8 @@ export default function App() {
     proposal = data?.proposals.find((p) => p.id === proposalId);
   const workspaceRows = rows.filter(({ task }) => showTaskHierarchy || !taskTag || task.tags.includes(taskTag)).sort((a, b) => {
     if (taskSort === "title") return a.task.title.localeCompare(b.task.title, isZh ? "zh-CN" : "en");
-    if (taskSort === "priority" && currentList)
-      return compareTasksByPriority(a.task, b.task);
+    if (currentList && (taskSort === "priority" || taskSort === "manual"))
+      return compareTasksByPriority(a.task, b.task, taskSort === "manual" ? "manual" : "activity");
     return 0;
   });
   const { active: activeRows, completed: completedRows } = showTaskHierarchy
@@ -642,41 +654,159 @@ export default function App() {
     !showDone && task.status === "done" ? [] : task.tags,
   ))].sort((a, b) => a.localeCompare(b));
   const parentIds = new Set(tasks.flatMap(task => task.parent_id ? [task.parent_id] : []));
-  function canDragTask(task: Task) {
-    return showTaskHierarchy && !parentIds.has(task.id) &&
-      !data?.recurrences.some(recurrence => recurrence.task_id === task.id);
+  function startListDrag(event: DragEvent<HTMLButtonElement>, listId: string) {
+    if (reorderingList.current) {
+      event.preventDefault();
+      return;
+    }
+    listDragSource.current = listId;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-telldo-list", listId);
+  }
+  function listInsertion(event: DragEvent<HTMLButtonElement>, index: number) {
+    const sourceId = listDragSource.current;
+    if (!sourceId) return null;
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    const gap = index + Number(event.clientY >= top + height / 2);
+    const next = lists[gap];
+    const previous = lists[gap - 1];
+    if (sourceId === next?.id || sourceId === previous?.id) return null;
+    const position: InsertEdge = next ? "before" : "after";
+    return { id: (next ?? previous).id, position };
+  }
+  function hoverListDrop(event: DragEvent<HTMLButtonElement>, index: number) {
+    if (!listDragSource.current) return;
+    const insert = listInsertion(event, index);
+    setListDropTarget(current => current?.id === insert?.id && current?.position === insert?.position
+      ? current : insert);
+    if (!insert) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  }
+  function clearListDrag() {
+    listDragSource.current = null;
+    setListDropTarget(null);
+  }
+  function dropList(event: DragEvent<HTMLButtonElement>, index: number) {
+    const sourceId = listDragSource.current;
+    const insert = listInsertion(event, index);
+    clearListDrag();
+    if (!sourceId || !insert) return;
+    event.preventDefault();
+    reorderingList.current = true;
+    void act(() => api("reorderList", sourceId, insert.id, insert.position))
+      .finally(() => { reorderingList.current = false; });
   }
   function clearTaskDrag() {
     dragSource.current = null;
     setDropTarget(null);
+    setDetachDrop("idle");
   }
-  function canReceiveTask(target: Task) {
-    const source = dragSource.current;
-    return source && showTaskHierarchy && !target.parent_id &&
-      source.list_id === target.list_id && source.id !== target.id && source.parent_id !== target.id;
+  function taskDropAt(event: DragEvent<HTMLDivElement>, groupId: string, groupRows: Row[], index: number) {
+    const drag = dragSource.current;
+    const source = drag?.task;
+    const hovered = groupRows[index].task;
+    if (!source || !showTaskHierarchy || source.list_id !== hovered.list_id) return null;
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    const y = (event.clientY - top) / height;
+    if (y > 0.28 && y < 0.72) {
+      if (hovered.id === source.id || hovered.parent_id || source.parent_id === hovered.id ||
+          parentIds.has(source.id) || data?.recurrences.some(recurrence => recurrence.task_id === source.id))
+        return null;
+      return { target: hovered, kind: "nest" as const, indicator: { id: hovered.id, kind: "nest" as const } };
+    }
+    if (drag.groupId !== groupId) return null;
+
+    let gap = index + Number(y >= 0.72);
+    // Dropping after a parent places the whole branch before the moved task.
+    if (y >= 0.72 && !hovered.parent_id && !source.parent_id) {
+      while (groupRows[gap]?.task.parent_id === hovered.id) gap++;
+    }
+    const next = groupRows[gap]?.task;
+    let previous: Task | undefined = groupRows[gap - 1]?.task;
+    if (!source.parent_id && previous?.parent_id) {
+      const previousParentId = previous.parent_id;
+      if (next?.parent_id === previousParentId) return null;
+      previous = groupRows.find(({ task }) => task.id === previousParentId)?.task;
+    }
+    if (source.id === next?.id || source.id === previous?.id) return null;
+    const matches = (task: Task | undefined): task is Task =>
+      !!task && task.priority === source.priority && task.parent_id === source.parent_id;
+    const target = matches(next) ? next : matches(previous) ? previous : null;
+    if (!target) return null;
+
+    // Both edges at a boundary use the same rendered row as the line's anchor.
+    const indicator: TaskDropIndicator = {
+      id: (next ?? groupRows[gap - 1].task).id,
+      kind: next ? "before" : "after",
+      indented: !!source.parent_id,
+    };
+    const kind: InsertEdge = target === next ? "before" : "after";
+    return { target, kind, indicator };
   }
-  function startTaskDrag(event: DragEvent<HTMLDivElement>, task: Task) {
-    if (!canDragTask(task)) {
+  function startTaskDrag(event: DragEvent<HTMLDivElement>, task: Task, groupId: string) {
+    if (!showTaskHierarchy || reorderingTask.current) {
       event.preventDefault();
       return;
     }
-    dragSource.current = task;
+    dragSource.current = { task, groupId };
+    if (task.parent_id) setDetachDrop("ready");
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("application/x-telldo-task", task.id);
   }
-  function hoverTaskDrop(event: DragEvent<HTMLDivElement>, target: Task) {
-    if (!canReceiveTask(target)) return;
+  function hoverTaskDrop(event: DragEvent<HTMLDivElement>, groupId: string, groupRows: Row[], index: number) {
+    if (!dragSource.current) return;
+    const indicator = taskDropAt(event, groupId, groupRows, index)?.indicator ?? null;
+    setDropTarget(current => current?.id === indicator?.id && current?.kind === indicator?.kind
+      ? current : indicator);
+    if (!indicator) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    setDropTarget(target.id);
   }
-  function dropTask(event: DragEvent<HTMLDivElement>, target: Task) {
-    const source = dragSource.current;
-    const canDrop = canReceiveTask(target);
+  function dropTask(event: DragEvent<HTMLDivElement>, groupId: string, groupRows: Row[], index: number) {
+    const source = dragSource.current?.task;
+    const drop = taskDropAt(event, groupId, groupRows, index);
     clearTaskDrag();
-    if (!source || !canDrop) return;
+    if (!source || !drop) return;
     event.preventDefault();
-    void act(() => api("updateTask", source.id, source.version, { parent_id: target.id }));
+    const { kind, target } = drop;
+    if (kind === "nest") {
+      void act(() => api("updateTask", source.id, source.version, { parent_id: target.id }));
+      return;
+    }
+    const initialIds = taskSort === "manual" ? undefined : workspaceRows.map(row => row.task.id);
+    reorderingTask.current = true;
+    void act(async () => {
+      await api("reorderTask", source.id, source.version, target.id, target.version, kind, initialIds);
+      changeTaskSort("manual");
+    }).finally(() => { reorderingTask.current = false; });
+  }
+  function canDetachOnBackground(event: DragEvent<HTMLDivElement>) {
+    const source = dragSource.current?.task;
+    const target = event.target;
+    return !!source?.parent_id && showTaskHierarchy && source.list_id === currentList?.id &&
+      target instanceof Element &&
+      !target.closest(".task-row, .view-heading, .task-toolbar, .quick-add, .workspace-tools, .workspace-group-heading, button, input");
+  }
+  function hoverListBackground(event: DragEvent<HTMLDivElement>) {
+    const source = dragSource.current?.task;
+    if (!source) return;
+    if (event.target instanceof Element && !event.target.closest(".task-row")) setDropTarget(null);
+    if (!source.parent_id) return;
+    if (!canDetachOnBackground(event)) {
+      setDetachDrop("ready");
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDetachDrop("over");
+  }
+  function dropOnListBackground(event: DragEvent<HTMLDivElement>) {
+    const source = dragSource.current?.task;
+    if (!source || !canDetachOnBackground(event)) return;
+    event.preventDefault();
+    clearTaskDrag();
+    void act(() => api("updateTask", source.id, source.version, { parent_id: null }));
   }
   async function addTask() {
     if (!newTask.trim() || !lists.length) return;
@@ -1211,11 +1341,19 @@ export default function App() {
             <Plus size={16} />
           </button>
         </div>
-        <div className="list-nav">
-          {lists.map((list) => (
+        <div className="list-nav" onDragLeave={event => {
+          const next = event.relatedTarget;
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) setListDropTarget(null);
+        }}>
+          {lists.map((list, index) => (
             <button
-              className={`nav-item ${view === list.id ? "active" : ""}`}
+              className={`nav-item ${view === list.id ? "active" : ""} ${listDropTarget?.id === list.id ? `list-drop-${listDropTarget.position}` : ""}`}
               key={list.id}
+              draggable
+              onDragStart={event => startListDrag(event, list.id)}
+              onDragEnd={clearListDrag}
+              onDragOver={event => hoverListDrop(event, index)}
+              onDrop={event => dropList(event, index)}
               onClick={() => {
                 setView(list.id);
                 lastListId.current = list.id;
@@ -1386,7 +1524,16 @@ export default function App() {
           />
         </div>
         {!isConversation && !isMemoView && (
-          <div className={`content ${view !== "planned" || search ? "task-workspace" : ""}`}>
+          <div
+            className={`content ${view !== "planned" || search ? "task-workspace" : ""}`}
+            onDragOver={hoverListBackground}
+            onDragLeave={event => {
+              const next = event.relatedTarget;
+              if (next instanceof Node && event.currentTarget.contains(next)) return;
+              setDetachDrop(current => current === "over" ? "ready" : current);
+            }}
+            onDrop={dropOnListBackground}
+          >
             <div className="view-heading">
               <div className="eyebrow">
                 {new Intl.DateTimeFormat(isZh ? "zh-CN" : "en", {
@@ -1558,32 +1705,32 @@ export default function App() {
                   <div className="workspace-filters">
                     {availableTags.length > 0 && <DetailSelect variant="toolbar" label={isZh ? "筛选标签" : "Filter tags"} value={taskTag} onChange={setTaskTag}
                       options={[{value: "", label: isZh ? "全部标签" : "All tags"}, ...availableTags.map(tag => ({value: tag, label: `#${tag}`}))]} />}
-                    <DetailSelect variant="toolbar" label={isZh ? "任务排序" : "Sort tasks"} value={taskSort} onChange={setTaskSort}
+                    <DetailSelect variant="toolbar" label={isZh ? "任务排序" : "Sort tasks"} value={taskSort} onChange={changeTaskSort}
                       options={[
                         {value: "priority", label: isZh ? "按优先级" : "By priority"},
                         {value: "date", label: isZh ? "按日期" : "By date"},
                         {value: "title", label: isZh ? "按名称" : "By name"},
+                        {value: "manual", label: isZh ? "按优先级 · 同级手动排序" : "By priority · Manual within priority"},
                       ]} />
                   </div>
                 </div>}
                 <div className="task-list">
                   {visibleGroups.length ? (
-                    visibleGroups.map(group => <section className={`workspace-group ${group.id === "overdue" ? "is-overdue" : ""}`} key={group.id}>
+                    visibleGroups.map(group => <section className={`workspace-group ${group.id === "overdue" ? "is-overdue" : ""}`} key={group.id}
+                      onDragLeave={event => {
+                        const next = event.relatedTarget;
+                        if (!(next instanceof Node) || !event.currentTarget.contains(next)) setDropTarget(null);
+                      }}>
                       {group.title && <h2 className="workspace-group-heading">{"color" in group && <span style={{ background: String(group.color) }} />} {group.title}<small>{group.rows.length}</small></h2>}
-                      {group.rows.map(({ task: item, occurrence, template }) => (
+                      {group.rows.map(({ task: item, occurrence, template }, index) => (
                       <div
                         key={item.id + (occurrence?.occurrence_key || "")}
-                        className={`task-row ${selected === item.id ? "selected" : ""} ${item.status === "done" ? "completed" : ""} ${showTaskHierarchy && item.parent_id ? "task-child-row" : ""} ${dropTarget === item.id ? "task-drop-target" : ""}`}
-                        draggable={canDragTask(item)}
-                        onDragStart={event => startTaskDrag(event, item)}
+                        className={`task-row ${selected === item.id ? "selected" : ""} ${item.status === "done" ? "completed" : ""} ${showTaskHierarchy && item.parent_id ? "task-child-row" : ""} ${dropTarget?.id === item.id ? `task-drop-${dropTarget.kind}${dropTarget.indented ? " task-drop-indented" : ""}` : ""}`}
+                        draggable={showTaskHierarchy}
+                        onDragStart={event => startTaskDrag(event, item, group.id)}
                         onDragEnd={clearTaskDrag}
-                        onDragOver={event => hoverTaskDrop(event, item)}
-                        onDragLeave={event => {
-                          const next = event.relatedTarget;
-                          if (next instanceof Node && event.currentTarget.contains(next)) return;
-                          setDropTarget(current => current === item.id ? null : current);
-                        }}
-                        onDrop={event => dropTask(event, item)}
+                        onDragOver={event => hoverTaskDrop(event, group.id, group.rows, index)}
+                        onDrop={event => dropTask(event, group.id, group.rows, index)}
                       >
                         <button
                           className={`check-button ${item.priority} ${item.status === "done" ? "checked" : ""}`}
@@ -1688,6 +1835,11 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                {detachDrop !== "idle" && showTaskHierarchy && (
+                  <div className={`task-detach-dropzone${detachDrop === "over" ? " is-active" : ""}`}>
+                    {isZh ? "拖到空白处，移出父任务" : "Drop on empty space to make this a standalone task"}
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -2093,7 +2245,7 @@ function TaskDetail({
           <DetailSelect label={t("Priority")} value={draft.priority || "none"}
             options={(["none", "low", "medium", "high"] as const).map(value => ({
               value, label: t(value[0].toUpperCase() + value.slice(1)),
-              color: { none: undefined, low: "#7099c7", medium: "#c89954", high: "#c46e73" }[value],
+              color: { none: undefined, low: "#7099c7", medium: "var(--priority-medium)", high: "var(--priority-high)" }[value],
             }))} onChange={value => set("priority", value)} />
         </div>
         {series && (

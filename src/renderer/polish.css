@@ -416,9 +416,6 @@ main {
   border-color: #6f8953;
   color: #fff;
 }
-.check-button.high {
-  border-color: #d2a479;
-}
 .priority-dot {
   width: 4px;
   height: 16px;

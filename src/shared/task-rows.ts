@@ -20,9 +20,13 @@ export function projectTaskRows(data: Pick<Snapshot, "tasks" | "recurrences" | "
 
 const priorityRank = { high: 0, medium: 1, low: 2, none: 3 };
 
-export function compareTasksByPriority(a: Task, b: Task): number {
-  return priorityRank[a.priority] - priorityRank[b.priority] ||
-    Date.parse(b.latestActivityAt || b.created_at) - Date.parse(a.latestActivityAt || a.created_at) ||
+export function compareTasksByPriority(a: Task, b: Task, tieBreak: "activity" | "manual" = "activity"): number {
+  const priority = priorityRank[a.priority] - priorityRank[b.priority];
+  if (priority) return priority;
+  if (tieBreak === "manual") {
+    return a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+  }
+  return Date.parse(b.latestActivityAt || b.created_at) - Date.parse(a.latestActivityAt || a.created_at) ||
     Date.parse(b.created_at) - Date.parse(a.created_at);
 }
 

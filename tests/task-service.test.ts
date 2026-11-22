@@ -76,6 +76,46 @@ describe("unified task schedule saving", () => {
   });
 });
 
+describe("manual list ordering", () => {
+  it("persists sidebar ordering and appends a new list after a deletion", () => {
+    const path = join(temp(), "lists.sqlite");
+    const s = service(path);
+    const a = s.createList("First");
+    const b = s.createList("Second");
+    const c = s.createList("Third");
+    s.reorderList(c.id, a.id, "before");
+    s.reorderList(a.id, b.id, "after");
+    expect(() => s.reorderList(c.id, c.id, "after")).toThrow();
+    s.deleteList(c.id);
+    const d = s.createList("Newest");
+    expect(service(path).listLists().slice(-3).map(list => list.id)).toEqual([b.id, a.id, d.id]);
+    expect(() => s.reorderList(c.id, a.id, "after")).toThrow();
+  });
+
+  it("starts with the displayed order, moves siblings and persists ranks across database reopen", () => {
+    const path = join(temp(), "order.sqlite");
+    const s = service(path);
+    const list = s.createList("Work");
+    const parent = s.createTask({ title: "Parent", list_id: list.id });
+    const a = s.createTask({ title: "A", list_id: list.id });
+    const b = s.createTask({ title: "B", list_id: list.id });
+    const child = s.createTask({ title: "Child", list_id: list.id, parent_id: parent.id });
+    const sibling = s.createTask({ title: "Sibling", list_id: list.id, parent_id: parent.id });
+
+    s.reorderTask(b.id, b.version, parent.id, parent.version, "before",
+      [a.id, parent.id, child.id, sibling.id, b.id]);
+    s.reorderTask(child.id, child.version, sibling.id, sibling.version, "after");
+    expect(() => s.reorderTask(a.id, a.version, child.id, child.version, "after")).toThrow();
+    expect(() => s.reorderTask(b.id, b.version, a.id, a.version, "before", [a.id])).toThrow();
+    const added = s.createTask({ title: "New", list_id: list.id, priority: "high" });
+    expect(() => s.reorderTask(added.id, added.version, a.id, a.version, "after")).toThrow();
+
+    const tasks = service(path).listTasks().filter(task => task.list_id === list.id);
+    expect(tasks.map(task => task.id)).toEqual([a.id, b.id, parent.id, sibling.id, child.id, added.id]);
+    expect(tasks[4]).toMatchObject({ parent_id: parent.id, version: child.version, updated_at: child.updated_at });
+  });
+});
+
 describe("manual task service without any Codex dependency", () => {
   it("restores older preferences with portable local transport defaults", () => {
     const s = service();

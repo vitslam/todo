@@ -469,10 +469,10 @@ main {
   padding: 0;
 }
 .check-button.high {
-  border-color: #d99491;
+  border-color: var(--priority-high);
 }
 .check-button.medium {
-  border-color: #d1b17a;
+  border-color: var(--priority-medium);
 }
 .check-button.low {
   border-color: #83a4cb;
@@ -540,10 +540,10 @@ main {
   margin-left: 4px;
 }
 .priority-dot.high {
-  background: #d8a09b;
+  background: var(--priority-high);
 }
 .priority-dot.medium {
-  background: #dbc397;
+  background: var(--priority-medium);
 }
 .priority-dot.low {
   background: #a2bbd9;

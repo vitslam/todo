@@ -516,6 +516,8 @@ async function dispatch(method: string, args: any[]) {
       return service.createList(args[0], args[1]);
     case "updateList":
       return service.updateList(args[0], args[1]);
+    case "reorderList":
+      return service.reorderList(args[0], args[1], args[2]);
     case "deleteList":
       return service.deleteList(args[0]);
     case "createTask":
@@ -527,6 +529,8 @@ async function dispatch(method: string, args: any[]) {
     }
     case "updateTask":
       return service.updateTask(args[0], args[1], args[2]);
+    case "reorderTask":
+      return service.reorderTask(args[0], args[1], args[2], args[3], args[4], args[5]);
     case "deleteTask":
       return service.deleteTask(args[0], args[1]);
     case "parseDate":
