@@ -1557,7 +1557,7 @@ export default function App() {
                           onClick={() => setSelected(item.id)}
                         >
                           <span className="task-title">
-                            {item.title}
+                            <span className="task-title-text" title={item.title}>{item.title}</span>
                             {template && (
                               <span className="pill">
                                 {t("Recurring template")}
@@ -1565,7 +1565,7 @@ export default function App() {
                             )}
                             {occurrence && <Repeat2 size={13} />}
                           </span>
-                          <span className="task-meta">
+                          <span className="task-meta" title={item.tags.length ? item.tags.map(tag => "#" + tag).join(" · ") : undefined}>
                             {!currentList && view !== "anytime" && (
                               <span>
                                 {lists.find((l) => l.id === item.list_id)?.name}
@@ -1604,8 +1604,8 @@ export default function App() {
                         <span
                           className={`task-date ${isOverdue(item, zone) && item.status === "todo" ? "overdue" : ""}`}
                         >
-                          {item.reminder_at && <Bell size={12} />}{" "}
-                          {dateLabel(item)}
+                          {item.reminder_at && <Bell size={12} />}
+                          <span className="task-date-label">{dateLabel(item)}</span>
                         </span>
                         <span className={`priority-dot ${item.priority}`} />
                       </div>

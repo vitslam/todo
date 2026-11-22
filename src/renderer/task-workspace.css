@@ -11,9 +11,46 @@
 .content.task-workspace .task-list .task-row:last-child { border-bottom-color: transparent; }
 .content.task-workspace .task-list .task-row:hover { background: var(--subtle); }
 .content.task-workspace .task-list .task-row.selected { background: var(--tint); }
-.task-workspace .task-body { min-width: 0; flex: 1; }
-.task-workspace .task-list .task-title { font-size: 14px; line-height: 1.5; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
-.task-workspace .task-list .task-meta { display: flex; flex-wrap: wrap; gap: 5px 8px; margin-top: 4px; font-size: 10px; color: var(--faint); }
+.task-workspace .task-list .task-body {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.task-workspace .task-list .task-title {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.task-workspace .task-title-text,
+.task-workspace .task-date-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-workspace .task-title > svg,
+.task-workspace .task-title > .pill,
+.task-workspace .task-date > svg { flex: none; }
+.task-workspace .task-list .task-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+  max-width: 55%;
+  margin-top: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--faint);
+}
+.task-workspace .task-meta > span { flex: none; }
 .task-workspace .task-list .task-meta:empty { display: none; }
 .task-workspace .task-meta .tag { font-size: 10px; line-height: 17px; padding: 0 5px; border-radius: 4px; background: var(--subtle); color: var(--secondary); }
 .task-workspace .task-row:hover .tag { background: var(--panel); }
@@ -24,7 +61,7 @@
 .task-workspace .empty-art { transform: scale(.8); margin-bottom: 12px; }
 .task-workspace .empty h3 { font-size: 17px; }
 .task-workspace .empty p { font-size: 12px; }
-@media(max-width: 850px) { .task-workspace .task-list .task-date { max-width: 115px; margin-left: 0; white-space: normal; text-align: right; } }
+@media(max-width: 850px) { .task-workspace .task-list .task-date { max-width: min(115px, 34%); margin-left: 0; text-align: right; } }
 
 .task-workspace .workspace-filters .detail-choice-toolbar { min-width: 0; }
 .task-workspace .workspace-filters .detail-choice-toolbar .detail-choice-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
