@@ -231,6 +231,19 @@ function normalizeWireActions(value: unknown): unknown {
   return value;
 }
 
+export function proposalTargetsInScope(
+  actions: ProposalInput["actions"],
+  allowedTaskIds: ReadonlySet<string>,
+): boolean {
+  const temporaryTaskIds = new Set(actions.flatMap(action =>
+    action.type !== "create_list" && action.temp_id ? [action.temp_id] : []));
+  return actions.every(action => action.type === "create_list" || (
+    (!action.target_id || allowedTaskIds.has(action.target_id)) &&
+    (!action.patch.parent_id || allowedTaskIds.has(action.patch.parent_id) ||
+      temporaryTaskIds.has(action.patch.parent_id))
+  ));
+}
+
 export function parseProposal(value: unknown): ProposalInput {
   value = normalizeWireActions(value);
   const result = proposalSchema.parse(value);

@@ -17,7 +17,7 @@ import type {
   Settings,
   Recurrence,
 } from "../shared/types";
-import { parseProposal, parseTaskPatch } from "../shared/proposal";
+import { parseProposal, parseTaskPatch, proposalTargetsInScope } from "../shared/proposal";
 import { ScheduleService } from "./schedule-service";
 import { splitRecurringTask } from "../shared/recurrence";
 
@@ -711,7 +711,7 @@ export class TaskService {
       .all()
       .map((row) => this.decode(row));
   }
-  private proposal(proposalId: string): Proposal {
+  getProposal(proposalId: string): Proposal {
     const row = this.db
       .prepare("SELECT * FROM proposals WHERE id=?")
       .get(proposalId);
@@ -832,25 +832,10 @@ export class TaskService {
     allowedTargetIds?: string[],
   ): Proposal {
     const value = parseProposal(input);
-    if (allowedTargetIds) {
-      const allowed = new Set(allowedTargetIds);
-      if (
-        value.actions.some(
-          (a) =>
-            a.type !== "create_list" &&
-            ((a.target_id && !allowed.has(a.target_id)) ||
-              (a.patch.parent_id &&
-                !allowed.has(a.patch.parent_id) &&
-                !value.actions.some(
-                  (x) =>
-                    x.type !== "create_list" && x.temp_id === a.patch.parent_id,
-                ))),
-        )
-      )
-        throw new Error(
-          "Proposal targets a task outside the supplied context / 提案超出上下文范围",
-        );
-    }
+    if (allowedTargetIds && !proposalTargetsInScope(value.actions, new Set(allowedTargetIds)))
+      throw new Error(
+        "Proposal targets a task outside the supplied context / 提案超出上下文范围",
+      );
     if (
       typeof sourceText !== "string" ||
       sourceText.length > 20000 ||
@@ -905,7 +890,7 @@ export class TaskService {
     );
   }
   applyProposal(proposalId: string, confirmed = false): Proposal {
-    const proposal = this.proposal(proposalId);
+    const proposal = this.getProposal(proposalId);
     if (proposal.status === "applied") return proposal;
     if (proposal.status !== "pending")
       throw new Error("Proposal is no longer pending");
@@ -1026,19 +1011,19 @@ export class TaskService {
     } finally {
       this.activeProposal = null;
     }
-    return this.proposal(proposalId);
+    return this.getProposal(proposalId);
   }
   rejectProposal(proposalId: string): Proposal {
-    const proposal = this.proposal(proposalId);
+    const proposal = this.getProposal(proposalId);
     if (proposal.status !== "pending")
       throw new Error("Proposal is no longer pending");
     this.db
       .prepare("UPDATE proposals SET status='rejected' WHERE id=?")
       .run(proposalId);
-    return this.proposal(proposalId);
+    return this.getProposal(proposalId);
   }
   undoProposal(proposalId: string): Proposal {
-    const proposal = this.proposal(proposalId);
+    const proposal = this.getProposal(proposalId);
     if (proposal.status === "undone") return proposal;
     if (proposal.status !== "applied")
       throw new Error("Only an applied proposal can be undone");
@@ -1220,7 +1205,7 @@ export class TaskService {
         .prepare("UPDATE proposals SET status='undone' WHERE id=?")
         .run(proposalId);
     })();
-    return this.proposal(proposalId);
+    return this.getProposal(proposalId);
   }
   private hasTable(name: string) {
     return !!this.db
@@ -1266,7 +1251,7 @@ export class TaskService {
       data.tasks.length > 10000 ||
       data.lists.length > 1000
     )
-      throw new Error("Invalid Telldo export or import limit exceeded");
+      throw new Error("Invalid Todo export or import limit exceeded");
     return this.db.transaction(() => {
       const listMap = new Map<string, string>(),
         taskMap = new Map<string, string>(),

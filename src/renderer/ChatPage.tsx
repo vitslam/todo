@@ -753,7 +753,7 @@ export default function ChatPage({
                     key={message.id}
                     className={`conversation-message ${message.role} ${message.error ? "has-error" : ""}`}
                     aria-label={
-                      message.role === "user" ? text("你", "You") : "Telldo"
+                      message.role === "user" ? text("你", "You") : "Todo"
                     }
                   >
                     {message.role === "assistant" && (
@@ -1016,7 +1016,7 @@ export default function ChatPage({
             value={speech}
             rows={2}
             maxLength={4000}
-            aria-label={text("告诉 Telldo", "Tell Telldo")}
+            aria-label={text("告诉 Todo", "Tell Todo")}
             placeholder={text(
               references.length
                 ? "围绕引用的内容，继续问问…"

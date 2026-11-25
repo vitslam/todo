@@ -93,7 +93,7 @@ export class NotificationService {
     this.lastError = "";
     if (!this.host.supported()) throw Error("System notifications are unavailable / 当前系统不支持通知");
     const chinese = this.host.isChinese();
-    if (!this.publish({ groupId: "telldo.test", title: "Telldo", silent: !sound,
+    if (!this.publish({ groupId: "telldo.test", title: "Todo", silent: !sound,
       body: chinese ? "通知已准备好，让重要的事如期发生。" : "You're all set. A little nudge, right on time." }))
       throw Error(this.lastError);
     return this.status();

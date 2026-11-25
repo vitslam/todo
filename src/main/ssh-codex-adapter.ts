@@ -117,7 +117,7 @@ function sshError(stderr: string): Error {
     );
   if (/permission denied|publickey|authentication failed/i.test(stderr))
     return new Error(
-      "SSH authentication failed. Configure your SSH key or agent in Terminal; Telldo never stores SSH passwords. / SSH 认证失败，请在终端配置密钥或代理；Telldo 不保存 SSH 密码。",
+      "SSH authentication failed. Configure your SSH key or agent in Terminal; Todo never stores SSH passwords. / SSH 认证失败，请在终端配置密钥或代理；Todo 不保存 SSH 密码。",
     );
   if (/No such file|can't open file|python3.*not found/i.test(stderr))
     return new Error(

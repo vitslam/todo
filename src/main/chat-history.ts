@@ -63,7 +63,7 @@ export class ChatHistory {
     const json = JSON.stringify(messages);
     if (Buffer.byteLength(json) > 16 * 1024 * 1024) throw Error("Chat is too large to save / 对话过大，未能保存");
     const first = messages.find(item => item.role === "user");
-    const title = short(first?.content || first?.attachments?.[0]?.name || first?.references?.[0]?.title || "Telldo", 80) || "Telldo";
+    const title = short(first?.content || first?.attachments?.[0]?.name || first?.references?.[0]?.title || "Todo", 80) || "Todo";
     const preview = short(
       [...messages].reverse().map(item => item.content.trim() || item.sources?.[0]?.title)
         .find(Boolean) || "",

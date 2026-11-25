@@ -91,8 +91,8 @@ const zh: Record<string, string> = {
   "Remote Codex path": "远端 Codex 路径",
   "Connection helper path": "远端连接助手路径",
   "Remote proxy (optional)": "远端代理（可选）",
-  "SSH uses your existing keys and known hosts. No password or token is stored in Telldo.":
-    "SSH 使用已有密钥和已信任的主机记录，Telldo 不保存密码或 token。",
+  "SSH uses your existing keys and known hosts. No password or token is stored in Todo.":
+    "SSH 使用已有密钥和已信任的主机记录，Todo 不保存密码或 token。",
   "SSH connection details": "SSH 连接参数",
 
   "Tasks are stored locally. AI context is sent to your model provider. Review AI changes before applying them.":
@@ -152,8 +152,8 @@ const zh: Record<string, string> = {
   "New list": "新建清单",
   Settings: "设置",
   "Search tasks, notes, tags…": "搜索任务、备注和标签…",
-  "Ask about your tasks, or tell Telldo what to do…":
-    "跟 Telldo 说，你想做什么…",
+  "Ask about your tasks, or tell Todo what to do…":
+    "跟 Todo 说，你想做什么…",
   "Add a task… e.g. 明天下午交周报": "添加任务，例如：明天下午交周报",
   "Add task": "添加任务",
   "All done for now": "暂时没有待办",
@@ -243,8 +243,8 @@ const zh: Record<string, string> = {
   "Not now": "暂不",
   "AI sends selected task context to your Codex provider. Your subscription or API fees apply.":
     "AI 会把选定的任务上下文发送给 Codex 提供方，使用你自己的订阅、额度或 API 费用。",
-  "Reminders work while Telldo is running, including in the tray. They are not guaranteed after Quit.":
-    "Telldo 运行中（含托盘后台）提供提醒；完全退出后不保证送达。",
+  "Reminders work while Todo is running, including in the tray. They are not guaranteed after Quit.":
+    "Todo 运行中（含托盘后台）提供提醒；完全退出后不保证送达。",
   "Never synchronize the live SQLite database with a cloud drive. JSON import creates new IDs.":
     "不要用网盘同步正在使用的 SQLite 数据库。JSON 导入会生成新 ID。",
   "Install Codex and run codex login in a terminal, then detect again. Manual features remain available.":
@@ -263,8 +263,8 @@ const zh: Record<string, string> = {
   "Permission mode": "权限模式",
   "Ask first": "逐项确认",
   "Auto apply": "自动执行",
-  "Auto apply lets Telldo apply task and list changes without individual approval.":
-    "自动执行模式下，Telldo 会直接应用任务和清单更改，无需逐项批准。",
+  "Auto apply lets Todo apply task and list changes without individual approval.":
+    "自动执行模式下，Todo 会直接应用任务和清单更改，无需逐项批准。",
   "AI changes follow your selected permission mode.":
     "AI 更改按你选择的权限模式执行。",
   Proposal: "提案",
@@ -421,11 +421,17 @@ export default function App() {
   const shortcutHandler = useRef<(id: ShortcutId) => boolean>(() => false);
   const quickTaskInput = useRef<HTMLInputElement>(null);
   const [taskTag, setTaskTag] = useState("");
-  const [listSortModes, setListSortModes] = useState<Record<string, string>>({});
-  const taskSort = listSortModes[view] ?? localStorage.getItem("telldo.list-sort." + view) ?? "priority";
-  function changeTaskSort(sort: string) {
-    setListSortModes(modes => ({ ...modes, [view]: sort }));
-    localStorage.setItem("telldo.list-sort." + view, sort);
+  const [listSortModes, setListSortModes] = useState<Record<string, { sort: string; customOrder: boolean }>>({});
+  const sortKey = "telldo.list-sort." + view;
+  const savedSort = localStorage.getItem(sortKey);
+  const { sort: taskSort, customOrder } = listSortModes[view] ?? {
+    sort: savedSort === "manual" ? "priority" : savedSort ?? "priority",
+    customOrder: savedSort === "manual" || localStorage.getItem(sortKey + ".custom") === "1",
+  };
+  function changeTaskSort(sort: string, keepCustomOrder = customOrder) {
+    setListSortModes(modes => ({ ...modes, [view]: { sort, customOrder: keepCustomOrder } }));
+    localStorage.setItem(sortKey, sort);
+    if (keepCustomOrder) localStorage.setItem(sortKey + ".custom", "1");
   }
   const listDragSource = useRef<string | null>(null);
   const reorderingList = useRef(false);
@@ -633,8 +639,8 @@ export default function App() {
     proposal = data?.proposals.find((p) => p.id === proposalId);
   const workspaceRows = rows.filter(({ task }) => showTaskHierarchy || !taskTag || task.tags.includes(taskTag)).sort((a, b) => {
     if (taskSort === "title") return a.task.title.localeCompare(b.task.title, isZh ? "zh-CN" : "en");
-    if (currentList && (taskSort === "priority" || taskSort === "manual"))
-      return compareTasksByPriority(a.task, b.task, taskSort === "manual" ? "manual" : "activity");
+    if (currentList && taskSort === "priority")
+      return compareTasksByPriority(a.task, b.task, customOrder ? "manual" : "activity");
     return 0;
   });
   const { active: activeRows, completed: completedRows } = showTaskHierarchy
@@ -774,11 +780,11 @@ export default function App() {
       void act(() => api("updateTask", source.id, source.version, { parent_id: target.id }));
       return;
     }
-    const initialIds = taskSort === "manual" ? undefined : workspaceRows.map(row => row.task.id);
+    const initialIds = taskSort === "priority" && customOrder ? undefined : workspaceRows.map(row => row.task.id);
     reorderingTask.current = true;
     void act(async () => {
       await api("reorderTask", source.id, source.version, target.id, target.version, kind, initialIds);
-      changeTaskSort("manual");
+      changeTaskSort("priority", true);
     }).finally(() => { reorderingTask.current = false; });
   }
   function canDetachOnBackground(event: DragEvent<HTMLDivElement>) {
@@ -1114,9 +1120,6 @@ export default function App() {
             ? undefined
             : sendingReferences.map(({ kind, id, asTask }) => ({ kind, id, ...(asTask ? { asTask: true } : {}) })),
           recentReferences,
-          recentImageCaptureId: [...messages].reverse().find(
-            (m) => m.role === "user" && m.captureId && !excluded.has(m.turnId || m.id) && m.attachments?.some((a) => a.kind === "image"),
-          )?.captureId,
         },
       );
       retryCapture.current = null;
@@ -1269,7 +1272,7 @@ export default function App() {
     return (
       <div className="loading">
         <div className="brand-mark">t.</div>
-        <p>{error || "Telldo"}</p>
+        <p>{error || "Todo"}</p>
         <LoaderCircle className="spin" />
       </div>
     );
@@ -1283,11 +1286,11 @@ export default function App() {
         <button
           className="brand"
           onClick={openConversation}
-          aria-label={isZh ? "Telldo · AI 对话首页" : "Telldo · AI home"}
+          aria-label={isZh ? "Todo · AI 对话首页" : "Todo · AI home"}
           title={isZh ? "回到 AI 对话 · ⌘ J" : "Open AI conversation · ⌘ J"}
         >
           <div className="brand-mark">t.</div>
-          <span>Telldo</span>
+          <span>Todo</span>
         </button>
         <nav>
           {[
@@ -1380,7 +1383,7 @@ export default function App() {
       <main>
         <header className="topbar">
           <div className="breadcrumb">
-            {isConversation ? "Telldo" : isZh ? "我的空间" : "My workspace"}
+            {isConversation ? "Todo" : isZh ? "我的空间" : "My workspace"}
             <span>/</span>
             <strong>
               {isMemoView
@@ -1710,7 +1713,6 @@ export default function App() {
                         {value: "priority", label: isZh ? "按优先级" : "By priority"},
                         {value: "date", label: isZh ? "按日期" : "By date"},
                         {value: "title", label: isZh ? "按名称" : "By name"},
-                        {value: "manual", label: isZh ? "按优先级 · 同级手动排序" : "By priority · Manual within priority"},
                       ]} />
                   </div>
                 </div>}
@@ -2625,7 +2627,7 @@ function SettingsDialog({
             </label>
             <p className="settings-help">
               {t(
-                "Auto apply lets Telldo apply task and list changes without individual approval.",
+                "Auto apply lets Todo apply task and list changes without individual approval.",
               )}
             </p>
             <label className="checkbox-label">
@@ -2640,7 +2642,7 @@ function SettingsDialog({
             </label>
             <p className="settings-help">
               {t(
-                "Reminders work while Telldo is running, including in the tray. They are not guaranteed after Quit.",
+                "Reminders work while Todo is running, including in the tray. They are not guaranteed after Quit.",
               )}
             </p>
           </div>
@@ -2747,7 +2749,7 @@ function SettingsDialog({
                 </label>
                 <p className="notice">
                   {t(
-                    "SSH uses your existing keys and known hosts. No password or token is stored in Telldo.",
+                    "SSH uses your existing keys and known hosts. No password or token is stored in Todo.",
                   )}
                 </p>
               </div>

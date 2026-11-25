@@ -27,7 +27,7 @@ export default function NotificationSettings({ draft, change, isZh }: {
   }
   const rows = [
     { field: "notificationsEnabled", Icon: Bell, label: t("系统通知", "System notifications"), help: t("在你为待办设置的提醒时间通知你。", "A nudge at the reminder time you set for a task.") },
-    { field: "notifyAIComplete", Icon: Sparkles, label: t("AI 回复完成", "AI reply ready"), help: t("仅在应用处于后台时通知，前台对话不打扰。", "Only when Telldo is in the background.") },
+    { field: "notifyAIComplete", Icon: Sparkles, label: t("AI 回复完成", "AI reply ready"), help: t("仅在应用处于后台时通知，前台对话不打扰。", "Only when Todo is in the background.") },
     { field: "notificationSound", Icon: Volume2, label: t("提示音", "Notification sound"), help: t("随系统通知播放声音。", "Play a sound with system notifications.") },
   ] as const;
   return <section className="notification-settings">
@@ -47,8 +47,8 @@ export default function NotificationSettings({ draft, change, isZh }: {
       }}>{t("系统通知设置", "System settings")}<ExternalLink size={13} /></button>}
     </div>
     {(error || status?.lastError) && <p className="notification-feedback notification-error" role="alert">{error || status?.lastError}</p>}
-    {requested && !status?.lastError && <p className="notification-feedback" role="status">{t("测试通知已发起。如未出现，请在系统通知设置中允许 Telldo，并检查专注模式。", "Test notification requested. If it doesn't appear, allow Telldo in system settings and check Focus mode.")}</p>}
+    {requested && !status?.lastError && <p className="notification-feedback" role="status">{t("测试通知已发起。如未出现，请在系统通知设置中允许 Todo，并检查专注模式。", "Test notification requested. If it doesn't appear, allow Todo in system settings and check Focus mode.")}</p>}
     {status?.supported === false && <p className="notification-feedback">{t("当前环境不支持系统通知。", "System notifications aren't available in this environment.")}</p>}
-    <p className="notification-help">{t("点击待办详情里的时间或提醒，也可以直接告诉 AI。关闭窗口后可继续在后台提醒；完全退出应用后停止提醒。", "Click the date or reminder in task details, or ask AI. Reminders continue with the window closed when Telldo stays in the menu bar. Quitting the app stops reminders.")}</p>
+    <p className="notification-help">{t("点击待办详情里的时间或提醒，也可以直接告诉 AI。关闭窗口后可继续在后台提醒；完全退出应用后停止提醒。", "Click the date or reminder in task details, or ask AI. Reminders continue with the window closed when Todo stays in the menu bar. Quitting the app stops reminders.")}</p>
   </section>;
 }

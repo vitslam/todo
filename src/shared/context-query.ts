@@ -51,7 +51,7 @@ const search = z
 const record = z
   .object({
     entity: z.literal("record"),
-    kind: z.enum(["memo", "task", "task_activity"]),
+    kind: z.enum(["memo", "task", "task_activity", "attachment"]),
     id: z.string().min(1).max(200),
   })
   .strict();

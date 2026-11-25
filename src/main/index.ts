@@ -2,7 +2,7 @@ import { NotificationService, notificationTarget, type NotificationTarget } from
 import { ChatHistory } from "./chat-history";
 import { newTaskIntent, referredToRecentTask, resolveListReply, taskChangeIntent, workListForCapture } from "./chat-task-intent";
 import type { ConversationMessage } from "../shared/chat-history";
-import { parseReplyOptions } from "../shared/proposal";
+import { parseReplyOptions, proposalTargetsInScope } from "../shared/proposal";
 import { ModelRoundProgress } from "./model-round-progress";
 import { appliedTaskSources, chatSources } from "./chat-sources";
 import type { ContextScheduleItem } from "./context-repository";
@@ -45,16 +45,17 @@ import {
 } from "../shared/dates";
 import type { Settings, Capabilities, Proposal } from "../shared/types";
 
-app.setName("Telldo");
+app.setName("Todo");
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "telldo-memo",
     privileges: { standard: true, secure: true, supportFetchAPI: true },
   },
 ]);
-// Separate disposable storage for the acceptance harness; never touch a user's live data.
-if (process.env.TELLDO_TEST_DATA)
-  app.setPath("userData", process.env.TELLDO_TEST_DATA);
+// Keep the original storage path across product renames, including Chromium preferences.
+const userData = process.env.TELLDO_TEST_DATA || join(app.getPath("appData"), "Telldo");
+app.setPath("userData", userData);
+app.setPath("sessionData", userData);
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
@@ -190,7 +191,7 @@ function createWindow() {
       titleBarStyle: "hiddenInset" as const,
       trafficLightPosition: { x: 14, y: 10 },
     } : {}),
-    title: "Telldo",
+    title: "Todo",
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -324,6 +325,10 @@ function proposalQuestion(proposal: ReturnType<TaskService["applyProposal"]>) {
     // Older/manual proposals may not have a structured model response.
   }
   return undefined;
+}
+function isCaptureListRevision(modelRaw: string) {
+  try { return JSON.parse(modelRaw)?.hostRevisedCaptureList === true; }
+  catch { return false; }
 }
 function readChatMessages(chatId: unknown): ConversationMessage[] {
   if (typeof chatId !== "string" || !/^[a-f0-9-]{36}$/i.test(chatId)) return [];
@@ -668,6 +673,10 @@ async function dispatch(method: string, args: any[]) {
           );
         if (continuation) {
           appliedProposals.set(continuation.id, continuation);
+          if (isCaptureListRevision(continuation.model_raw)) return {
+            kind: "answer", message: "", appliedProposalIds: [...appliedProposals.keys()],
+            sources: resultSources(),
+          } satisfies ChatReply;
           const question = proposalQuestion(continuation);
           if (question) return {
             kind: "answer",
@@ -696,7 +705,6 @@ async function dispatch(method: string, args: any[]) {
             : continuation
               ? memos.captureForProposal(continuation.id)
               : null;
-        const readingCaptures: Memo[] = currentCapture ? [currentCapture] : [];
         const inputFiles: AIInputAttachment[] = [];
         let referenceRead = 0;
         let modelRound = 0;
@@ -849,10 +857,60 @@ async function dispatch(method: string, args: any[]) {
         if (!userText || userText.length > 4000)
           throw Error("Please enter text or select a reference");
         let lists = contexts.lists(30);
-        const recentMessages = !continuation && !explicitRefs.length
-          ? readChatMessages(input.chatId).filter(message => !requestId || message.turnId !== requestId)
-          : [];
-        const listReply = currentCapture ? undefined : resolveListReply(recentMessages, userText, lists);
+        const recentMessages = readChatMessages(input.chatId)
+          .filter(message => !requestId || message.turnId !== requestId);
+        const history = recentMessages.slice(-12);
+        const chatUploadFiles = new Map<string, Memo["attachments"][number]>();
+        const seenCaptures = new Set<string>();
+        const recentChatUploads = history.slice().reverse().flatMap(message => {
+          if (message.role !== "user" || !message.captureId || !message.attachments?.length ||
+              seenCaptures.has(message.captureId) || seenCaptures.size >= 4) return [];
+          seenCaptures.add(message.captureId);
+          let capture: Memo;
+          try { capture = memos.get(message.captureId); }
+          catch { return []; }
+          const messageFiles = new Set(message.attachments.map(file => file.id));
+          const files = capture.attachments.filter(file =>
+            messageFiles.has(file.id) && !chatUploadFiles.has(file.id),
+          ).slice(0, Math.max(0, 12 - chatUploadFiles.size));
+          if (!files.length) return [];
+          for (const file of files) chatUploadFiles.set(file.id, file);
+          const refKey = "memo:" + capture.id;
+          if (!knownRefs.has(refKey))
+            knownRefs.set(refKey, { kind: "memo", id: capture.id, attachmentIds: files.map(file => file.id) });
+          return [{ messageId: message.id, recordId: capture.id, text: message.content, attachments: files }];
+        });
+        const proposalIds = [...new Set(history.slice().reverse().flatMap(message =>
+          message.role === "assistant" && message.proposalId ? [message.proposalId] : [],
+        ))].slice(0, 3);
+        const recentProposals = proposalIds.flatMap(id => {
+          let proposal: Proposal;
+          try { proposal = service.getProposal(id); }
+          catch { return []; }
+          const bindings = service.db.prepare(
+            "SELECT action_index, attachment_id FROM proposal_assets WHERE proposal_id=?",
+          ).all(id);
+          const actions = proposal.actions.slice(0, 4).map((action, index) => {
+            const notes = action.type === "create_list" ? undefined : action.patch.notes;
+            return {
+              ...action,
+              patch: {
+                ...action.patch,
+                ...(notes ? { notes: notes.slice(0, 3000) } : {}),
+              },
+              ...(notes && notes.length > 3000 ? { notesTruncated: true } : {}),
+              attachmentIds: bindings.filter(row =>
+                row.action_index === index && chatUploadFiles.has(row.attachment_id as string),
+              ).map(row => row.attachment_id),
+            };
+          });
+          return [{
+            id, status: proposal.status, summary: proposal.summary.slice(0, 400),
+            actions, truncated: proposal.actions.length > actions.length,
+          }];
+        });
+        const listReply = currentCapture || continuation || explicitRefs.length
+          ? undefined : resolveListReply(recentMessages, userText, lists);
         const text = listReply?.title ?? userText;
         const freshTask = newTaskIntent(text);
         const captureTitle = freshTask?.title ?? (listReply ? text.trim() : undefined);
@@ -877,7 +935,7 @@ async function dispatch(method: string, args: any[]) {
           taskChangeIntent(text) || replyingToEdit ||
           explicitRefs.some(ref => ref.kind === "task")
         );
-        const useRecentTaskCards = !freshTask && !listReply &&
+        const useRecentTaskCards = !continuation && !explicitRefs.length && !freshTask && !listReply &&
           (referredToRecentTask(text) || replyingToEdit);
         const recentTaskCards: { position: number; taskId?: string }[] = [];
         const recentTaskIds = useRecentTaskCards ? latestChatTaskCards(recentMessages) : [];
@@ -893,20 +951,12 @@ async function dispatch(method: string, args: any[]) {
           }
           recentTaskCards.push(card);
         }
-        // Load recent image pixels only for an explicit follow-up about them.
-        const recentImageId = input.recentImageCaptureId;
-        const refersToRecentImage = /(?:这|那|上|刚才|之前|前面|上一|最近).{0,12}(?:图|截图|照片|image|picture|photo)|(?:图|截图|照片).{0,12}(?:这|那|上|刚才|之前|前面|上一)|(?:this|that|previous|last|above|earlier)\s+(?:image|picture|photo|screenshot)/i.test(text);
-        if (!currentCapture && !explicitRefs.length && refersToRecentImage &&
-            typeof recentImageId === "string" && knownRefs.has(`memo:${recentImageId}`)) {
-          let imageIds: string[] = [];
-          try { imageIds = memos.get(recentImageId).attachments.filter((file) => file.kind === "image").map((file) => file.id); }
-          catch { /* The old capture may have been deleted. */ }
-          if (imageIds.length) await addReference({ kind: "memo", id: recentImageId, attachmentIds: imageIds });
-        }
         const appliedHistory: { role: "assistant"; content: string }[] = [];
         let searchCount = 0;
         let retrieved: Record<string, unknown> = {};
         let retrievalReads = 0;
+        let correctedScope = false;
+        let correctingScope = false;
         const refreshContext = () => ({
           today: localDay(zone()),
           now: DateTime.now().setZone(zone()).toISO(),
@@ -922,7 +972,10 @@ async function dispatch(method: string, args: any[]) {
           ...retrieved,
           tasks: [...selectedTasks.values()],
           recentTaskCards,
+          recentChatUploads,
+          recentProposals,
           replyToQuestion,
+          proposalCorrection: correctingScope ? "task_outside_context" : undefined,
           memoSearchResults: [...selectedMemos.values()].filter(
             (m) =>
               !referencedRecords.some(
@@ -991,7 +1044,11 @@ async function dispatch(method: string, args: any[]) {
             assertRunning();
             const query = result.proposal.query;
             retrievalReads++;
-            if (query.entity === "record") {
+            if (query.entity === "record" && query.kind === "attachment") {
+              const file = chatUploadFiles.get(query.id);
+              if (!file) throw Error("只能读取本轮提供的对话附件 / Select a supplied chat attachment");
+              await appendFile(file);
+            } else if (query.entity === "record") {
               const key = `${query.kind === "task_activity" ? "task" : query.kind}:${query.id}`;
               if (!knownRefs.has(key))
                 throw Error(
@@ -1076,6 +1133,32 @@ async function dispatch(method: string, args: any[]) {
                 action.patch.list_id = destination.id;
             }
           }
+          const allowedTaskIds = new Set(selectedTasks.keys());
+          if (!proposalTargetsInScope(response.actions, allowedTaskIds)) {
+            if (correctedScope) {
+              progress({
+                type: "activity", id: "proposal-scope", phase: "validation", status: "completed",
+                label: chinese ? "任务引用校验失败" : "Task references could not be verified",
+              });
+              throw Error(chinese
+                ? "重新核对后仍无法确认提案中的任务。请缩小范围，例如一次只处理一个目标清单。"
+                : "Some task references still could not be verified. Try a smaller batch, such as one destination list at a time.");
+            }
+            correctedScope = true;
+            correctingScope = true;
+            progress({
+              type: "activity", id: "proposal-scope", phase: "validation", status: "running",
+              label: chinese ? "正在重新核对任务" : "Verifying task references again",
+            });
+            continue;
+          }
+          if (correctingScope) {
+            correctingScope = false;
+            progress({
+              type: "activity", id: "proposal-scope", phase: "validation", status: "completed",
+              label: chinese ? "已重新核对任务" : "Task references rechecked",
+            });
+          }
           const assets = [...(response.assetAssignments ?? [])];
           if (currentCapture?.attachments.length && response.actions.length === 1) {
             const action = response.actions[0];
@@ -1086,6 +1169,7 @@ async function dispatch(method: string, args: any[]) {
           }
           const allowedAssets = new Set([
             ...inputFiles.map((f) => f.id),
+            ...chatUploadFiles.keys(),
             ...(!freshTask && !listReply && !captureOnly
               ? chosen.flatMap(task => memos.taskAttachments(task.id).map(file => file.id))
               : []),
@@ -1169,7 +1253,7 @@ async function dispatch(method: string, args: any[]) {
               body,
               text,
               modelRaw,
-              chosen.map((t) => t.id),
+              [...allowedTaskIds],
             );
             service.db
               .prepare("INSERT OR REPLACE INTO proposal_references VALUES(?,?)")
@@ -1376,7 +1460,7 @@ async function dispatch(method: string, args: any[]) {
     }
     case "export": {
       const path = await dialog.showSaveDialog(win!, {
-        defaultPath: `Telldo-${localDay(zone())}.json`,
+        defaultPath: `Todo-${localDay(zone())}.json`,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (path.canceled || !path.filePath) return null;
@@ -1416,7 +1500,7 @@ async function dispatch(method: string, args: any[]) {
     }
     case "backup": {
       const path = await dialog.showSaveDialog(win!, {
-        defaultPath: `Telldo-backup-${localDay(zone())}.sqlite`,
+        defaultPath: `Todo-backup-${localDay(zone())}.sqlite`,
         filters: [{ name: "SQLite", extensions: ["sqlite"] }],
       });
       if (path.canceled || !path.filePath) return null;
@@ -1530,11 +1614,11 @@ else {
         join(app.getAppPath(), "resources/tray.png"),
       );
       tray = new Tray(icon);
-      tray.setToolTip("Telldo");
+      tray.setToolTip("Todo");
       tray.setTitle("✓");
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          { label: "Telldo", click: () => show() },
+          { label: "Todo", click: () => show() },
           {
             label: "退出 / Quit",
             click: () => {
@@ -1552,7 +1636,7 @@ else {
       send("changed", null);
     })
     .catch((error) => {
-      dialog.showErrorBox("Telldo", String(error));
+      dialog.showErrorBox("Todo", String(error));
       app.quit();
     });
   app.on("activate", () => show());

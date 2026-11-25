@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Telldo's SSH stdio bridge. No credentials or database files are read here.
+"""Todo's SSH stdio bridge. No credentials or database files are read here.
 
 Protocol v1: one request JSON line, then keep stdin open. EOF cancels the
 owned Codex process group. Stdout is bounded JSONL; only proposal.raw is a
@@ -508,7 +508,7 @@ class Runtime:
                 # Ignore lifecycle, reasoning and usage notifications completely.
 
             send(dict(id=1, method="initialize", params=dict(
-                clientInfo=dict(name="telldo", title="Telldo", version="0.2.0"), capabilities=dict(experimentalApi=True))))
+                clientInfo=dict(name="telldo", title="Todo", version="0.2.0"), capabilities=dict(experimentalApi=True))))
             while not completed:
                 self.check()
                 if not selector.get_map():

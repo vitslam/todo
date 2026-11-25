@@ -940,7 +940,7 @@ export class MemoService {
           .get(attachment.id)!;
         if (data.length !== attachment.bytes || hash(data) !== stored.sha256)
           throw Error(
-            "An attachment changed outside Telldo / 附件原件已被外部修改",
+            "An attachment changed outside Todo / 附件原件已被外部修改",
           );
         total += data.length;
         if (total > MAX_MEMO_BATCH_BYTES)

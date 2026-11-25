@@ -129,7 +129,7 @@ export function runAppServer(options: {
           id: event.id,
           error: {
             code: -32601,
-            message: "Telldo does not permit native tool requests",
+            message: "Todo does not permit native tool requests",
           },
         });
         finish(new Error(TOOL_FAILURE));

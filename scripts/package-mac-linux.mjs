@@ -15,6 +15,8 @@ import { resolve, join, dirname } from "node:path";
 
 const root = process.cwd();
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+const productName = pkg.build?.productName ?? pkg.productName ?? pkg.name;
+const bundleName = productName + ".app";
 const electronVersion = pkg.devDependencies.electron;
 if (!/^\d+\.\d+\.\d+$/.test(electronVersion))
   throw new Error("Pin an exact Electron version before cross-packaging.");
@@ -121,7 +123,7 @@ if (!prepareOnly && pkg.build?.icon?.endsWith(".png")) {
   header.writeUInt32BE(png.length + 16, 4);
   header.write(chunkType, 8);
   header.writeUInt32BE(png.length + 8, 12);
-  macIcon = join(cache, "Telldo.icns");
+  macIcon = join(cache, productName + ".icns");
   await writeFile(macIcon, Buffer.concat([header, png]));
 }
 const manifests = [];
@@ -194,9 +196,9 @@ for (const arch of arches) {
   const app = join(
     output,
     arch === "arm64" ? "mac-arm64" : "mac",
-    "Telldo.app",
+    bundleName,
   );
-  const executable = join(app, "Contents", "MacOS", "Telldo");
+  const executable = join(app, "Contents", "MacOS", productName);
   const fileDescription = execFileSync("file", [executable], {
     encoding: "utf8",
   }).trim();
@@ -216,11 +218,11 @@ for (const arch of arches) {
   const artifact = join(
     root,
     "release",
-    `Telldo-${pkg.version}-mac-${arch}-unsigned.zip`,
+    `${productName}-${pkg.version}-mac-${arch}-unsigned.zip`,
   );
   await rm(artifact, { force: true });
   // -y stores links as links instead of copying framework targets repeatedly.
-  run("zip", ["-q", "-r", "-y", artifact, "Telldo.app"], { cwd: dirname(app) });
+  run("zip", ["-q", "-r", "-y", artifact, bundleName], { cwd: dirname(app) });
   run("unzip", ["-tq", artifact]);
   const manifest = {
     appVersion: pkg.version,

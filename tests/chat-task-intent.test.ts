@@ -24,6 +24,24 @@ describe("chat task intent", () => {
     });
   });
 
+  it("treats project-list moves and confirmations as changes to existing tasks", () => {
+    for (const request of [
+      "我想试试以项目维度去创建清单，比如 Dataforge 有关的任务全到放到 Dataforge 清单里。你帮我梳理下 work 里的所有任务，能放到其他清单里的全都移动过去",
+      "不是让你创建任务，是让你移动 work 里的任务到其他地方",
+      "先移动明确匹配的任务",
+      "把 Work 清单的 DataForge 待办归入 DataForge 清单",
+    ]) {
+      expect(taskChangeIntent(request)).toBe(true);
+      expect(newTaskIntent(request)).toBeUndefined();
+      expect(workListForCapture(request, lists)).toBeUndefined();
+    }
+    const mobile = "梳理 DataForge 移动端任务";
+    expect(newTaskIntent(mobile)).toEqual({ title: mobile, work: true });
+    expect(newTaskIntent("创建任务：把 Work 任务移动到其他清单")).toMatchObject({
+      title: "把 Work 任务移动到其他清单",
+    });
+  });
+
   it("binds a list reply to the original new task across a cancelled turn", () => {
     const history: ConversationMessage[] = [
       { id: "u1", role: "user", content: title },

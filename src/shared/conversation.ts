@@ -316,6 +316,9 @@ export function conversationContext(context: Record<string, unknown>) {
     conversation: history,
     permissionMode: context.permissionMode === "auto" ? "auto" : "confirm",
     ...(phase ? { contextPhase: phase } : {}),
+    ...(context.proposalCorrection === "task_outside_context"
+      ? { proposalCorrection: "task_outside_context" as const }
+      : {}),
     ...(typeof context.replyToQuestion === "string" && context.replyToQuestion
       ? { replyToQuestion: boundedText(context.replyToQuestion, 2000) }
       : {}),
@@ -349,6 +352,17 @@ export function conversationContext(context: Record<string, unknown>) {
                 : {}),
             })),
         }
+      : {}),
+    ...(Array.isArray(context.recentChatUploads) && context.recentChatUploads.length
+      ? { recentChatUploads: context.recentChatUploads.slice(0, 4).map(upload => ({
+          messageId: boundedText(upload.messageId, 200),
+          recordId: boundedText(upload.recordId, 200),
+          text: boundedText(upload.text, 1000),
+          attachments: attachmentMetadata(upload.attachments),
+        })) }
+      : {}),
+    ...(Array.isArray(context.recentProposals) && context.recentProposals.length
+      ? { recentProposals: context.recentProposals.slice(0, 3) }
       : {}),
     ...(readBudget ? { contextReadBudget: readBudget } : {}),
     ...(queryResult ? { queryResult } : {}),

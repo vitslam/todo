@@ -359,7 +359,7 @@ function MemoDetail({
                 }
               >
                 <Sparkles size={14} />
-                {t("问问 Telldo", "Ask Telldo")}
+                {t("问问 Todo", "Ask Todo")}
               </button>
             )}
             <button

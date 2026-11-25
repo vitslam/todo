@@ -9,8 +9,10 @@ const workTopic = /数据(?:资产|同步|处理|治理|管道|接入)|(?:data\s
 const workAction = /梳理|制定|优化|确认|排查|核对|修复|设计|实现|整理|对齐|接入|完善|迁移|调研|同步方案|review|plan|design|investigate|optimi[sz]e/i;
 const listQuestion = /(?:放|归|加|记|选|安排|存).{0,12}(?:哪个|哪一个|哪[个张份]|什么)清单|(?:哪个|哪一个|什么)清单|(?:which|what)\s+(?:existing\s+)?list/i;
 
+const moveTasks = /(?:^|[，。；、,;\s]|先|再|请|帮我|让你)(?:移动|转移|挪动)(?!端|设备|应用|网络).{0,30}(?:任务|待办)|(?:任务|待办|清单).{0,48}(?:移动|转移|挪动)(?:过[去来]|去|到|至)|(?:把|将).{0,30}(?:任务|待办).{0,12}(?:放到|放入|归到|归入|分到).{0,24}清单/;
+
 export function taskChangeIntent(text: string) {
-  return referredToRecentTask(text) || editAction.test(text);
+  return referredToRecentTask(text) || editAction.test(text) || moveTasks.test(text);
 }
 
 export function referredToRecentTask(text: string) {
