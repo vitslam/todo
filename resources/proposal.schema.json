@@ -10,6 +10,7 @@
     "risk",
     "awaiting_reply",
     "reply_options",
+    "remaining_work",
     "actions"
   ],
   "properties": {
@@ -43,6 +44,12 @@
       "description": "When awaiting_reply is true and there are clear candidate answers, provide 2 to 4 short distinct choices, grounded in the user's request and current context. The text of a choice is sent verbatim as the user's reply. Use an empty array when the question is open-ended or awaiting_reply is false. The host supplies custom input.",
       "items": { "type": "string", "minLength": 1, "maxLength": 80 },
       "maxItems": 4
+    },
+    "remaining_work": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Specific work from the original request that still requires a separate step after these actions are applied. Null when these actions complete the request, when awaiting a user reply, or when requesting context."
     },
     "actions": {
       "type": "array",

@@ -10,7 +10,9 @@ const attachment = z.object({
   bytes: z.number().nonnegative().optional(),
   // Renderer blob URLs only live for a draft. Never revive arbitrary external URLs.
   previewUrl: z.string().transform(value =>
-    /^telldo-memo:\/\/attachment\/[a-zA-Z0-9-]+$/.test(value) ? value : undefined,
+    /^(?:todo|telldo)-memo:\/\/attachment\/[a-zA-Z0-9-]+$/.test(value)
+      ? value.replace(/^telldo-memo:/, "todo-memo:")
+      : undefined,
   ).optional(),
 });
 const source = z.object({
@@ -55,6 +57,8 @@ export class ChatHistory {
       id TEXT PRIMARY KEY, title TEXT NOT NULL, preview TEXT NOT NULL,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, messages_json TEXT NOT NULL
     ); CREATE INDEX IF NOT EXISTS chat_sessions_recent ON chat_sessions(updated_at DESC)`);
+    db.prepare("UPDATE chat_sessions SET messages_json=replace(messages_json,?,?) WHERE instr(messages_json,?)>0")
+      .run("telldo-memo://attachment/", "todo-memo://attachment/", "telldo-memo://attachment/");
   }
   save(sessionId: unknown, supplied: unknown): void {
     const key = z.uuid().parse(sessionId);

@@ -311,7 +311,7 @@ export class CodexAdapter {
   async models() {
     if (this.abortCurrent || this.probing) throw Error("Codex is busy / Codex 正忙");
     if (!this.capabilities.available || !this.capabilities.appServer) throw Error("Connect to a Codex version supporting model discovery / 请连接支持模型查询的 Codex");
-    const dir = await mkdtemp(join(tmpdir(), "telldo-models-"));
+    const dir = await mkdtemp(join(tmpdir(), "todo-models-"));
     try {
       const raw = await runAppServer({ spawn:this.spawnProcess, executable:this.capabilities.path, cwd:dir, env:this.options.env ?? process.env, prompt:"", schema:{}, imagePaths:[], timeoutMs:20000, progress:new CodexProgressTracker(()=>{}), registerAbort:abort=>{this.abortCurrent=abort;}, errorFor:text=>new Error(text), modelsOnly:true });
       return checkedModels(JSON.parse(raw));
@@ -364,7 +364,7 @@ export class CodexAdapter {
         join(resourceDir, "proposal.schema.json"),
         "utf8",
       );
-      dir = await mkdtemp(join(tmpdir(), "telldo-codex-"));
+      dir = await mkdtemp(join(tmpdir(), "todo-codex-"));
       if (earlyAbort) throw earlyAbort;
       const finalFile = join(dir, "proposal.json");
       const schemaFile = join(dir, "schema.json");

@@ -60,8 +60,8 @@ Click a day to add a task, drag an unscheduled task onto a date, or move an exis
 You need **Git, Node.js 22.12 or newer, and npm** on a Mac.
 
 ```sh
-git clone https://github.com/vitslam/telldo.git
-cd telldo
+git clone https://github.com/vitslam/todo.git
+cd todo
 npm ci
 npm run package:mac
 ```
@@ -102,7 +102,7 @@ SSH runs Codex on the remote computer while the task database stays on your desk
 
 ## Your data
 
-Use **Settings → Backup database** or **Export JSON** to save a copy of your work. **Open data folder** shows the actual storage location; on macOS the default is `~/Library/Application Support/Telldo/`.
+Use **Settings → Backup database** or **Export JSON** to save a copy of your work. **Open data folder** shows the actual storage location; on macOS the default is `~/Library/Application Support/Todo/`.
 
 Do not sync the live SQLite database through a cloud-drive folder. Share or back up exported files instead. JSON import creates new IDs and preserves task relationships without overwriting existing tasks. Details: [data and backup model](docs/data-model.md).
 
@@ -132,6 +132,6 @@ UI tests use temporary databases, not your everyday tasks. Linux headless setup 
 | [0.2.0 validation](docs/calendar-acceptance.md) | Verified workflows and current platform limits |
 | [Original validation](docs/acceptance.md) | Earlier tests and Linux headless setup |
 
-Have a bug report or an idea? [Open an issue](https://github.com/vitslam/telldo/issues). Include what you expected, what happened, and your platform.
+Have a bug report or an idea? [Open an issue](https://github.com/vitslam/todo/issues). Include what you expected, what happened, and your platform.
 
 [MIT License](LICENSE) · Made for a little less on your mind.

@@ -334,7 +334,7 @@ export function runAppServer(options: {
     });
     options.progress.activity("connection", "running", "启动本机 Codex 原生流");
     request(1, "initialize", {
-      clientInfo: { name: "telldo", version: "0.2.0" },
+      clientInfo: { name: "todo", version: "0.2.0" },
       capabilities: { experimentalApi: true },
     });
   });

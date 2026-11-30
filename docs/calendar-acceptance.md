@@ -1,4 +1,4 @@
-# Telldo 0.2.0 日历接入验收
+# Todo 0.2.0 日历接入验收
 
 日期：2026-11-14。源码开发、自动测试和构建在 Linux 开发主机完成；Mac 客户端已更新，Mac 实机运行验收由使用者完成。
 
@@ -17,7 +17,7 @@
 
 | 产物 | 值 |
 | --- | --- |
-| Apple Silicon ZIP | `release/Telldo-0.2.0-mac-arm64-unsigned.zip` |
+| Apple Silicon ZIP | `release/Todo-0.2.0-mac-arm64-unsigned.zip` |
 | Electron | `45.3.2` |
 | 字节数 | `126598777` |
 | SHA256 | `be463b226c5edaf164793c18050d88866446ee4c9b21cd97d51b6685e8961f47` |

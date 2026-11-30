@@ -126,7 +126,7 @@ class Running:
 
 class SSHRunnerTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="telldo-runner-test-")
+        self.temp = tempfile.TemporaryDirectory(prefix="todo-runner-test-")
         self.root = Path(self.temp.name)
         self.fake = self.root / "fake-codex"
         self.fake.write_text("#!" + sys.executable + "\n" + FAKE)

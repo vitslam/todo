@@ -23,7 +23,7 @@ export default function ChatHistoryDialog({ isZh, activeId, select, close }: {
   async function fetchPage(offset: number, needle: string, version: number) {
     setLoading(true);
     try {
-      const page = await window.telldo.invoke("chatHistoryList", { query: needle, offset }) as ChatHistoryPage;
+      const page = await window.todo.invoke("chatHistoryList", { query: needle, offset }) as ChatHistoryPage;
       if (generation.current !== version || latestQuery.current !== needle) return;
       setItems(previous => offset ? [...previous, ...page.items] : page.items);
       setHasMore(page.hasMore);

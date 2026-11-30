@@ -343,7 +343,8 @@ export function parseAIResponse(value: unknown): AIResponse {
     !Array.isArray((value as any).actions)
   )
     return parseProposal(value);
-  const { awaiting_reply, reply_options, ...raw } = value as any;
+  const { awaiting_reply, reply_options, remaining_work, ...raw } = value as any;
+  const remainingWork = z.string().trim().max(500).nullish().parse(remaining_work);
   const awaitingReply = z.boolean().optional().parse(awaiting_reply);
   const replyOptions = awaitingReply ? parseReplyOptions(reply_options) : undefined;
   if (raw.actions.some((action: any) => action?.type === "request_context")) {
@@ -392,6 +393,7 @@ export function parseAIResponse(value: unknown): AIResponse {
   return {
     ...result,
     ...(awaitingReply ? { awaitingReply, ...(replyOptions ? { replyOptions } : {}) } : {}),
+    ...(!awaitingReply && tasks.length && remainingWork ? { remainingWork } : {}),
     ...(assetAssignments.length ? { assetAssignments } : {}),
   };
 }

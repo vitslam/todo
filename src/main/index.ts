@@ -31,6 +31,7 @@ import {
   powerMonitor,
 } from "electron";
 import { join } from "node:path";
+import { prepareTodoProfile } from "./profile";
 import { readFile, mkdir, stat, writeFile } from "node:fs/promises";
 import { TaskService } from "./task-service";
 import { prepareLatestTaskActivity } from "./task-activity";
@@ -48,14 +49,19 @@ import type { Settings, Capabilities, Proposal } from "../shared/types";
 app.setName("Todo");
 protocol.registerSchemesAsPrivileged([
   {
-    scheme: "telldo-memo",
+    scheme: "todo-memo",
     privileges: { standard: true, secure: true, supportFetchAPI: true },
   },
 ]);
-// Keep the original storage path across product renames, including Chromium preferences.
-const userData = process.env.TELLDO_TEST_DATA || join(app.getPath("appData"), "Telldo");
-app.setPath("userData", userData);
-app.setPath("sessionData", userData);
+try {
+  const userData = process.env.TODO_TEST_DATA || prepareTodoProfile(app.getPath("appData"));
+  app.setPath("userData", userData);
+  app.setPath("sessionData", userData);
+} catch (error) {
+  dialog.showErrorBox("Todo", String(error));
+  app.exit(1);
+  throw error;
+}
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
@@ -144,7 +150,7 @@ async function probeAI() {
   }
 }
 function send(type: string, data: unknown) {
-  win?.webContents.send("telldo:event", { type, data });
+  win?.webContents.send("todo:event", { type, data });
 }
 function show(taskId?: string) {
   if (!win) createWindow();
@@ -317,18 +323,25 @@ function resolveReference(ref: ExplicitReference) {
 function taskResultSources(proposals: Iterable<Proposal>) {
   return appliedTaskSources(service, proposals, id => memos.taskAttachments(id));
 }
-function proposalQuestion(proposal: ReturnType<TaskService["applyProposal"]>) {
+function proposalFollowUp(proposal: Proposal): {
+  awaitingReply?: boolean;
+  replyOptions?: string[];
+  remainingWork?: string | null;
+} {
   try {
     const response = JSON.parse(proposal.model_raw);
-    if (response?.awaiting_reply === true) return { replyOptions: parseReplyOptions(response.reply_options) };
+    if (response?.hostRevisedCaptureList || response?.hostCreatedCapture)
+      return { remainingWork: null };
+    if (response?.awaiting_reply === true)
+      return { awaitingReply: true, replyOptions: parseReplyOptions(response.reply_options) };
+    if (response && Object.hasOwn(response, "remaining_work"))
+      return { remainingWork: typeof response.remaining_work === "string"
+        ? response.remaining_work.trim().slice(0, 500) || null
+        : null };
   } catch {
     // Older/manual proposals may not have a structured model response.
   }
-  return undefined;
-}
-function isCaptureListRevision(modelRaw: string) {
-  try { return JSON.parse(modelRaw)?.hostRevisedCaptureList === true; }
-  catch { return false; }
+  return {};
 }
 function readChatMessages(chatId: unknown): ConversationMessage[] {
   if (typeof chatId !== "string" || !/^[a-f0-9-]{36}$/i.test(chatId)) return [];
@@ -643,6 +656,9 @@ async function dispatch(method: string, args: any[]) {
       );
       const appliedProposalIds = permissionSession.appliedProposalIds;
       const appliedProposals = new Map<string, Proposal>();
+      const affectedTaskIds = () => [...new Set(
+        [...appliedProposals.values()].flatMap(proposal => service.proposalTaskTargets(proposal)),
+      )].filter((id): id is string => !!id);
       const resultSources = (otherSources: ChatReply["sources"] = []) => {
         const { sources } = taskResultSources(appliedProposals.values());
         const keys = new Set(sources.map(source => source.kind + ":" + source.id));
@@ -671,21 +687,22 @@ async function dispatch(method: string, args: any[]) {
           throw Error(
             "Only an applied proposal can be continued / 请先确认并应用提案",
           );
+        let remainingWork: string | undefined;
         if (continuation) {
           appliedProposals.set(continuation.id, continuation);
-          if (isCaptureListRevision(continuation.model_raw)) return {
-            kind: "answer", message: "", appliedProposalIds: [...appliedProposals.keys()],
-            sources: resultSources(),
-          } satisfies ChatReply;
-          const question = proposalQuestion(continuation);
-          if (question) return {
-            kind: "answer",
-            message: continuation.summary,
-            awaitingReply: true,
-            replyOptions: question.replyOptions,
-            appliedProposalIds: [...appliedProposals.keys()],
-            sources: resultSources(),
-          } satisfies ChatReply;
+          const followUp = proposalFollowUp(continuation);
+          if (followUp.awaitingReply || followUp.remainingWork === null) {
+            const receipt = taskResultSources(appliedProposals.values());
+            return {
+              kind: "answer",
+              message: !followUp.awaitingReply && receipt.complete ? "" : continuation.summary,
+              awaitingReply: followUp.awaitingReply,
+              replyOptions: followUp.replyOptions,
+              appliedProposalIds: [...appliedProposals.keys()],
+              sources: receipt.sources,
+            } satisfies ChatReply;
+          }
+          remainingWork = followUp.remainingWork;
         }
         const input = args[5] && typeof args[5] === "object" ? args[5] : {};
         const persisted = continuation
@@ -725,6 +742,16 @@ async function dispatch(method: string, args: any[]) {
             attachments: unknown[];
           }
         >();
+        const refreshTaskReference = (id: string) => {
+          try {
+            selectedTasks.set(id, service.getTask(id));
+            knownRefs.set(`task:${id}`, { kind: "task", id });
+          } catch {
+            selectedTasks.delete(id);
+            knownRefs.delete(`task:${id}`);
+          }
+        };
+        affectedTaskIds().forEach(refreshTaskReference);
         const selectedMemoIds = new Set<string>();
         const appendFile = async (file: {
           id: string;
@@ -1010,6 +1037,8 @@ async function dispatch(method: string, args: any[]) {
                   proposalId: continuation.id,
                   status: "applied",
                   summary: continuation.summary,
+                  remainingWork,
+                  affectedTaskIds: affectedTaskIds(),
                 },
               }
             : {}),
@@ -1101,9 +1130,7 @@ async function dispatch(method: string, args: any[]) {
           const chosen = [...selectedTasks.values()];
           const response = result.proposal;
           let modelRaw = result.raw;
-          const turnTaskIds = new Set(
-            [...appliedProposals.values()].flatMap(proposal => service.proposalTaskTargets(proposal)),
-          );
+          const turnTaskIds = new Set(affectedTaskIds());
           const unrequestedEdit = !canEditExisting && response.actions.some(
             action => action.target_id && !turnTaskIds.has(action.target_id),
           );
@@ -1118,6 +1145,7 @@ async function dispatch(method: string, args: any[]) {
               patch: { title: fallbackTitle, list_id: listId },
             }];
             response.assetAssignments = undefined;
+            response.remainingWork = undefined;
             response.summary = fallbackTitle;
             response.awaitingReply = undefined;
             response.replyOptions = undefined;
@@ -1206,7 +1234,7 @@ async function dispatch(method: string, args: any[]) {
                 kind,
                 previewUrl:
                   kind === "image"
-                    ? `telldo-memo://attachment/${id}`
+                    ? `todo-memo://attachment/${id}`
                     : undefined,
               }),
             ),
@@ -1348,19 +1376,21 @@ async function dispatch(method: string, args: any[]) {
                 : "Changes applied automatically",
               detail: applied.summary,
             });
-            if (response.awaitingReply) {
+            if (response.awaitingReply || !response.remainingWork) {
+              const receipt = taskResultSources(appliedProposals.values());
               return {
                 ...attachmentReply,
                 kind: "answer",
-                message: applied.summary,
-                awaitingReply: true,
+                message: !response.awaitingReply && receipt.complete ? "" : applied.summary,
+                awaitingReply: response.awaitingReply,
                 replyOptions: response.replyOptions,
-                sources: resultSources(),
+                sources: receipt.sources,
                 appliedProposalIds: [...appliedProposals.keys()],
                 activities: [...activities.values()],
               };
             }
             continuation = applied;
+            remainingWork = response.remainingWork;
             appliedHistory.push({
               role: "assistant",
               content: chinese
@@ -1374,16 +1404,7 @@ async function dispatch(method: string, args: any[]) {
                 (id): id is string => !!id,
               ),
             ]);
-            for (const id of changedIds) {
-              try {
-                const task = service.getTask(id);
-                selectedTasks.set(id, task);
-                knownRefs.set(`task:${id}`, { kind: "task", id });
-              } catch {
-                selectedTasks.delete(id);
-                knownRefs.delete(`task:${id}`);
-              }
-            }
+            changedIds.forEach(refreshTaskReference);
             let referenceBudget = Math.max(
               0,
               24000 -
@@ -1523,7 +1544,7 @@ else {
     .whenReady()
     .then(async () => {
       await mkdir(app.getPath("userData"), { recursive: true });
-      service = new TaskService(join(app.getPath("userData"), "telldo.sqlite"));
+      service = new TaskService(join(app.getPath("userData"), "todo.sqlite"));
       chatHistory = new ChatHistory(service.db);
       memos = new MemoService(app.getPath("userData"));
       contexts = new ContextRepository(service, memos, zone);
@@ -1537,7 +1558,7 @@ else {
         .listProposals()
         .filter((p) => p.status === "applied"))
         bindProposalAssets(proposal);
-      protocol.handle("telldo-memo", async (request) => {
+      protocol.handle("todo-memo", async (request) => {
         try {
           const url = new URL(request.url);
           if (
@@ -1592,7 +1613,7 @@ else {
       adapter = new CodexAdapter({
         resourceDir: join(app.getAppPath(), "resources"),
       });
-      ipcMain.handle("telldo:invoke", async (event, method, ...args) => {
+      ipcMain.handle("todo:invoke", async (event, method, ...args) => {
         if (
           event.sender !== win?.webContents ||
           event.senderFrame !== win.webContents.mainFrame

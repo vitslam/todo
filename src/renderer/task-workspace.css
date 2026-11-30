@@ -1,5 +1,44 @@
 /* Task workspaces share a quiet, bounded reading column. */
 .task-workspace .workspace-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; margin-bottom: 8px; }
+.task-workspace .list-search,
+.task-workspace .list-search-button {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--secondary);
+}
+.task-workspace .list-search {
+  flex: 0 1 250px;
+  min-width: 0;
+  gap: 7px;
+  padding: 0 6px 0 9px;
+}
+.task-workspace .list-search:focus-within { border-color: var(--brand); }
+.task-workspace .list-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.task-workspace .list-search > svg,
+.task-workspace .list-search > button { flex: none; }
+.task-workspace .list-search > button,
+.task-workspace .list-search-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+}
+.task-workspace .list-search > button { width: 20px; height: 20px; border-radius: 4px; }
+.task-workspace .list-search > button:hover,
+.task-workspace .list-search-button:hover { background: var(--subtle); color: var(--text); }
 .task-workspace .workspace-filters { display: flex; gap: 8px; min-width: 0; }
 .task-workspace .workspace-filters select { width: auto; max-width: 190px; padding: 5px 24px 5px 8px; font-size: 12px; color: var(--secondary); background-color: transparent; border: 1px solid var(--border); border-radius: 6px; }
 .content.task-workspace .task-list:not(.calendar-list) { display: flex; flex-direction: column; gap: 24px; padding: 0; background: transparent; border: 0; border-radius: 0; }

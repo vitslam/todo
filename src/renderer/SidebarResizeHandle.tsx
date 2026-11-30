@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import "./sidebar-resize.css";
 
-const preferenceKey = "telldo.sidebar-width";
+const preferenceKey = "todo.sidebar-width";
 const minimum = 180;
 const maximum = () => Math.max(minimum, Math.min(360, window.innerWidth - 640));
 const clamp = (width: number) => Math.round(Math.max(minimum, Math.min(maximum(), width)));

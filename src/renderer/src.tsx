@@ -15,8 +15,18 @@ document.addEventListener("pointerdown", () => {
 document.addEventListener("keydown", event => {
   if (event.key === "Tab") document.documentElement.dataset.focusInput = "keyboard";
 }, true);
-const isMac = window.telldo.platform === "darwin";
-document.documentElement.dataset.platform = window.telldo.platform;
+for (const key of Object.keys(localStorage)) {
+  if (!key.startsWith("telldo.")) continue;
+  const currentKey = "todo." + key.slice("telldo.".length);
+  const value = localStorage.getItem(key);
+  if (value !== null && localStorage.getItem(currentKey) === null) {
+    localStorage.setItem(currentKey, value);
+  }
+  localStorage.removeItem(key);
+}
+
+const isMac = window.todo.platform === "darwin";
+document.documentElement.dataset.platform = window.todo.platform;
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     {isMac && <div className="window-titlebar" aria-hidden="true" />}

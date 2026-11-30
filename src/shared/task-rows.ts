@@ -31,9 +31,12 @@ export function compareTasksByPriority(a: Task, b: Task, tieBreak: "activity" | 
 }
 
 /** Keep matching children next to their parent, even when the parent is only context. */
-export function groupListTaskRows(rows: TaskRow[], showDone: boolean, tag: string) {
+export function groupListTaskRows(rows: TaskRow[], showDone: boolean, tag: string, query = "") {
+  const needle = query.trim().toLowerCase();
   const visible = ({ task }: TaskRow) =>
-    (showDone || task.status !== "done") && (!tag || task.tags.includes(tag));
+    (showDone || task.status !== "done") &&
+    (!tag || task.tags.includes(tag)) &&
+    (!needle || [task.title, task.notes, ...task.tags].some(text => text.toLowerCase().includes(needle)));
   const children = new Map<string, TaskRow[]>();
   for (const row of rows) {
     const parentId = row.task.parent_id;

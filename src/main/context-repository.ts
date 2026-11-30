@@ -134,15 +134,15 @@ export class ContextRepository {
     private readonly getZone: () => string = () =>
       Intl.DateTimeFormat().resolvedOptions().timeZone,
   ) {
-    service.db.function("telldo_context_tag_key", (name: unknown) =>
+    service.db.function("todo_context_tag_key", (name: unknown) =>
       typeof name === "string" ? tagKey(name) : null,
     );
-    service.db.function("telldo_context_day", (iso: unknown, zone: unknown) => {
+    service.db.function("todo_context_day", (iso: unknown, zone: unknown) => {
       if (typeof iso !== "string" || typeof zone !== "string") return null;
       return DateTime.fromISO(iso, { setZone: true }).setZone(zone).toISODate();
     });
     service.db.function(
-      "telldo_context_occurrence_at",
+      "todo_context_occurrence_at",
       (
         original: unknown,
         movedDay: unknown,
@@ -223,11 +223,11 @@ export class ContextRepository {
     }
     const exact = tagKey(query.keywords ?? "");
     if (exact) {
-      conditions.push("instr(telldo_context_tag_key(g.name), :keyword)>0");
+      conditions.push("instr(todo_context_tag_key(g.name), :keyword)>0");
       params.keyword = exact;
     }
     const matching = `WITH matching AS (
-      SELECT g.name, telldo_context_tag_key(g.name) AS tag_key,
+      SELECT g.name, todo_context_tag_key(g.name) AS tag_key,
         COUNT(*) AS taskCount, SUM(t.status='todo') AS todoCount
       FROM tags g
       JOIN task_tags tt ON tt.tag_id=g.id
@@ -312,7 +312,7 @@ export class ContextRepository {
     };
     const where = this.taskConditions(query, params);
     const due =
-      "CASE WHEN t.due_kind='datetime' THEN telldo_context_day(t.due_at,:zone) ELSE t.due_date END";
+      "CASE WHEN t.due_kind='datetime' THEN todo_context_day(t.due_at,:zone) ELSE t.due_date END";
     if (query.from) {
       params.from = query.from;
       where.push(`(t.planned_date>=:from OR ${due}>=:from)`);
@@ -470,13 +470,13 @@ export class ContextRepository {
       "NOT EXISTS(SELECT 1 FROM recurrences r WHERE r.task_id=t.id)",
     );
     const day =
-      "CASE WHEN t.planned_date BETWEEN :from AND :to THEN t.planned_date WHEN t.due_kind='datetime' THEN telldo_context_day(t.due_at,:zone) ELSE t.due_date END";
+      "CASE WHEN t.planned_date BETWEEN :from AND :to THEN t.planned_date WHEN t.due_kind='datetime' THEN todo_context_day(t.due_at,:zone) ELSE t.due_date END";
     ordinaryWhere.push(`(${day} BETWEEN :from AND :to)`);
     const recurringWhere = this.taskConditions(query, params, "o.status");
     recurringWhere.push("o.status!='skipped'");
     const occurrenceAt =
-      "telldo_context_occurrence_at(o.due_at,o.override_date,o.override_due_at,r.tzid)";
-    const occurrenceDay = `CASE WHEN o.due_at IS NOT NULL OR o.override_due_at IS NOT NULL THEN telldo_context_day(${occurrenceAt},:zone) ELSE COALESCE(o.override_date,o.due_date) END`;
+      "todo_context_occurrence_at(o.due_at,o.override_date,o.override_due_at,r.tzid)";
+    const occurrenceDay = `CASE WHEN o.due_at IS NOT NULL OR o.override_due_at IS NOT NULL THEN todo_context_day(${occurrenceAt},:zone) ELSE COALESCE(o.override_date,o.due_date) END`;
     recurringWhere.push(`(${occurrenceDay} BETWEEN :from AND :to)`);
     const source = `SELECT 'task' AS record_kind,t.id AS task_id,NULL AS series_id,NULL AS occurrence_key,${day} AS scheduled_day,CASE WHEN t.due_kind='datetime' THEN t.due_at ELSE ${day} END AS sort_at FROM tasks t WHERE ${ordinaryWhere.join(" AND ")} UNION ALL SELECT 'occurrence' AS record_kind,t.id AS task_id,r.id AS series_id,o.occurrence_key,${occurrenceDay} AS scheduled_day,${occurrenceAt} AS sort_at FROM occurrences o JOIN recurrences r ON r.id=o.series_id JOIN tasks t ON t.id=r.task_id WHERE ${recurringWhere.join(" AND ")}`;
     const total = Number(

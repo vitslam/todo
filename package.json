@@ -1,9 +1,9 @@
 {
-  "name": "telldo",
+  "name": "todo",
   "productName": "Todo",
   "version": "0.2.0",
   "description": "Say it. Get it on your list. Local-first personal tasks.",
-  "author": "Telldo contributors",
+  "author": "Todo contributors",
   "license": "MIT",
   "private": true,
   "main": "out/main/index.js",
@@ -54,7 +54,7 @@
     "vitest": "4.1.12"
   },
   "build": {
-    "appId": "app.telldo.desktop",
+    "appId": "app.todo.desktop",
     "productName": "Todo",
     "directories": {
       "output": "release"

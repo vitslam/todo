@@ -52,7 +52,7 @@ export function chatSources(
           kind,
           ...(kind === "image"
             ? {
-                previewUrl: `telldo-memo://attachment/${encodeURIComponent(file.id)}`,
+                previewUrl: `todo-memo://attachment/${encodeURIComponent(file.id)}`,
               }
             : {}),
         },

@@ -42,7 +42,7 @@ export default function AIModelSettings({
     setLoading(true);
     setError("");
     try {
-      const result = await window.telldo.invoke<AIModelOption[]>("aiModels");
+      const result = await window.todo.invoke<AIModelOption[]>("aiModels");
       if (id === generation.current) setModels(result);
     } catch (e) {
       if (id === generation.current)

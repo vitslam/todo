@@ -23,7 +23,7 @@ function service(path = ":memory:") {
   return s;
 }
 function temp() {
-  const dir = mkdtempSync(join(tmpdir(), "telldo-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "todo-test-"));
   folders.push(dir);
   return dir;
 }
@@ -149,7 +149,7 @@ describe("manual task service without any Codex dependency", () => {
       sshUser: "developer",
       sshPort: 2222,
       sshCodexPath: "/home/developer/.local/bin/codex",
-      sshRunnerPath: "/opt/telldo/resources/ssh-codex-runner.py",
+      sshRunnerPath: "/opt/todo/resources/ssh-codex-runner.py",
       sshProxyUrl: "http://192.0.2.10:3128",
     };
     expect(s.setSettings(config)).toMatchObject(config);
@@ -714,7 +714,7 @@ describe("consistent backup and JSON transfer", () => {
     await s.exportToFile(output);
     expect(JSON.parse(readFileSync(output, "utf8")).tasks).toHaveLength(2);
     expect(
-      readdirSync(dir).some((name) => name.startsWith(".telldo-export-")),
+      readdirSync(dir).some((name) => name.startsWith(".todo-export-")),
     ).toBe(false);
   });
   it("round trips lists, child tasks, tags and recurrence state with new IDs", () => {

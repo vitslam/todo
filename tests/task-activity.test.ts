@@ -8,7 +8,7 @@ import { prepareLatestTaskActivity } from "../src/main/task-activity";
 
 describe("task activity is transactional",()=>{
   it("uses the latest visible task, schedule or attachment event for sorting", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "telldo-activity-sort-"));
+    const dir = mkdtempSync(join(tmpdir(), "todo-activity-sort-"));
     const tasks = new TaskService(":memory:");
     const memos = new MemoService(dir);
     try {
@@ -53,6 +53,6 @@ describe("task activity is transactional",()=>{
   const s=new TaskService(":memory:");try{const task=s.createTask({title:"Repeat",list_id:s.listLists()[0].id,due_kind:"date",due_date:"2030-01-01"});const r=s.schedules.setRecurrence(task.id,{rrule:"FREQ=DAILY",dtstart:"2030-01-01",tzid:"Asia/Shanghai"});const occurrence=s.schedules.listOccurrences()[0];s.schedules.updateOccurrence(r.id,occurrence.occurrence_key,{status:"done"},occurrence.version);expect(()=>s.db.transaction(()=>{s.schedules.removeRecurrence(task.id);throw Error("rollback");})()).toThrow();const events=s.db.prepare("SELECT kind,before_json,after_json FROM task_schedule_activity WHERE task_id=? ORDER BY rowid").all(task.id);expect(events.map(e=>e.kind)).toEqual(["repeat","occurrence"]);expect(JSON.parse(events[1].after_json).status).toBe("done");expect(s.schedules.listRecurrences()).toHaveLength(1);}finally{s.close();}
  });
  it("records attachment additions and removals only when they commit",async()=>{
-  const dir=mkdtempSync(join(tmpdir(),"telldo-activity-"));const s=new TaskService(":memory:");const m=new MemoService(dir);try{const task=s.createTask({title:"Files",list_id:s.listLists()[0].id});const memo=await m.create({text:"test",attachments:[{name:"note.txt",bytes:Buffer.from("hello")}]});const file=memo.attachments[0];m.attachToTask(task.id,[file.id]);m.attachToTask(task.id,[file.id]);expect(()=>m.db.transaction(()=>{m.detachFromTask(task.id,[file.id]);throw Error("rollback");})()).toThrow();m.detachFromTask(task.id,[file.id]);const events=m.db.prepare("SELECT kind,name FROM task_attachment_activity WHERE task_id=? ORDER BY rowid").all(task.id);expect(events.map(e=>[e.kind,e.name])).toEqual([["attachment_add","note.txt"],["attachment_remove","note.txt"]]);}finally{m.close();s.close();rmSync(dir,{recursive:true,force:true});}
+  const dir=mkdtempSync(join(tmpdir(),"todo-activity-"));const s=new TaskService(":memory:");const m=new MemoService(dir);try{const task=s.createTask({title:"Files",list_id:s.listLists()[0].id});const memo=await m.create({text:"test",attachments:[{name:"note.txt",bytes:Buffer.from("hello")}]});const file=memo.attachments[0];m.attachToTask(task.id,[file.id]);m.attachToTask(task.id,[file.id]);expect(()=>m.db.transaction(()=>{m.detachFromTask(task.id,[file.id]);throw Error("rollback");})()).toThrow();m.detachFromTask(task.id,[file.id]);const events=m.db.prepare("SELECT kind,name FROM task_attachment_activity WHERE task_id=? ORDER BY rowid").all(task.id);expect(events.map(e=>[e.kind,e.name])).toEqual([["attachment_add","note.txt"],["attachment_remove","note.txt"]]);}finally{m.close();s.close();rmSync(dir,{recursive:true,force:true});}
  });
 });

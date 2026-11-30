@@ -84,6 +84,13 @@ export function conversationContext(context: Record<string, unknown>) {
           proposalId: supplied.proposalId,
           status: "applied" as const,
           summary: supplied.summary.slice(0, 2000),
+          ...(typeof supplied.remainingWork === "string"
+            ? { remainingWork: supplied.remainingWork.slice(0, 500) }
+            : {}),
+          ...(Array.isArray(supplied.affectedTaskIds)
+            ? { affectedTaskIds: supplied.affectedTaskIds.slice(0, 100)
+                .filter(id => typeof id === "string" && id.length > 0 && id.length <= 200) }
+            : {}),
         }
       : undefined;
   const boundedText = (value: unknown, max: number) =>

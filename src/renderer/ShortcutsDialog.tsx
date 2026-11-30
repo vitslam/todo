@@ -11,7 +11,7 @@ export default function ShortcutsDialog({ isZh, close }: { isZh: boolean; close:
 }
 
 export function ShortcutsReference({ isZh }: { isZh: boolean }) {
-  const mac = window.telldo.platform === "darwin";
+  const mac = window.todo.platform === "darwin";
   const groups = [["navigation", "导航", "Navigation"], ["conversation", "对话", "Conversation"], ["tasks", "任务", "Tasks"], ["general", "通用", "General"], ["editing", "编辑", "Editing"]] as const;
   return (
     <div className="shortcuts-groups">

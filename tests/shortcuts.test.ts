@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchShortcut, shortcutLabel, SHORTCUTS } from "../src/shared/shortcuts";
 const key = { key: "j", code: "KeyJ", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false };
-describe("Telldo shortcut matching", () => {
+describe("Todo shortcut matching", () => {
   it("uses Command on Mac and Control on other platforms", () => {
     expect(matchShortcut(key, true)).toBe("focus-ai");
     expect(matchShortcut({ ...key, metaKey: false, ctrlKey: true }, true)).toBeNull();

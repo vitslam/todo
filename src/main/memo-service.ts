@@ -207,9 +207,11 @@ export class MemoService {
       CREATE TABLE IF NOT EXISTS task_note_images(task_id TEXT PRIMARY KEY,notes TEXT NOT NULL,images_json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS task_attachment_activity(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,at TEXT NOT NULL,kind TEXT NOT NULL,name TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS task_attachment_activity_task ON task_attachment_activity(task_id,at DESC);
-      CREATE TRIGGER IF NOT EXISTS telldo_attachment_add AFTER INSERT ON memo_task_attachments BEGIN
+      DROP TRIGGER IF EXISTS telldo_attachment_add;
+      DROP TRIGGER IF EXISTS telldo_attachment_remove;
+      CREATE TRIGGER IF NOT EXISTS todo_attachment_add AFTER INSERT ON memo_task_attachments BEGIN
         INSERT INTO task_attachment_activity SELECT lower(hex(randomblob(16))),NEW.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'attachment_add',name FROM memo_attachments WHERE id=NEW.attachment_id; END;
-      CREATE TRIGGER IF NOT EXISTS telldo_attachment_remove BEFORE DELETE ON memo_task_attachments BEGIN
+      CREATE TRIGGER IF NOT EXISTS todo_attachment_remove BEFORE DELETE ON memo_task_attachments BEGIN
         INSERT INTO task_attachment_activity SELECT lower(hex(randomblob(16))),OLD.task_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'attachment_remove',name FROM memo_attachments WHERE id=OLD.attachment_id; END;
     `);
     this.db
@@ -973,7 +975,7 @@ export class MemoService {
         attachments,
       });
     }
-    return { format: "telldo-memos", version: 1, memos };
+    return { format: "todo-memos", version: 1, memos };
   }
   private prepareArchive(
     value: unknown,
@@ -981,7 +983,7 @@ export class MemoService {
   ): PreparedMemo[] {
     const archive = record(value);
     if (
-      archive.format !== "telldo-memos" ||
+      (archive.format !== "todo-memos" && archive.format !== "telldo-memos") ||
       archive.version !== 1 ||
       !Array.isArray(archive.memos) ||
       archive.memos.length > 10000

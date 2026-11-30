@@ -3,18 +3,18 @@ import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-const dir = await mkdtemp(join(tmpdir(), "telldo-smoke-"));
+const dir = await mkdtemp(join(tmpdir(), "todo-smoke-"));
 const application = await electron.launch({
-  ...(process.env.TELLDO_EXECUTABLE
-    ? { executablePath: process.env.TELLDO_EXECUTABLE }
+  ...(process.env.TODO_EXECUTABLE
+    ? { executablePath: process.env.TODO_EXECUTABLE }
     : {}),
   args: [
-    ...(process.env.TELLDO_EXECUTABLE ? [] : ["out/main/index.js"]),
+    ...(process.env.TODO_EXECUTABLE ? [] : ["out/main/index.js"]),
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
   ],
   env: {
     ...process.env,
-    TELLDO_TEST_DATA: dir,
+    TODO_TEST_DATA: dir,
     PATH: process.platform === "win32" ? process.env.PATH : "/usr/bin:/bin",
     ELECTRON_DISABLE_SECURITY_WARNINGS: "true",
   },
@@ -25,7 +25,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.waitForSelector(".app-shell");
   const invoke = (method, ...args) =>
-    page.evaluate(({ method, args }) => window.telldo.invoke(method, ...args), {
+    page.evaluate(({ method, args }) => window.todo.invoke(method, ...args), {
       method,
       args,
     });
@@ -39,7 +39,7 @@ try {
   assert.equal(initial.tasks.length, 0);
   assert.equal(initial.capabilities.available, false);
   await mkdir("artifacts", { recursive: true });
-  await page.screenshot({ path: "artifacts/telldo-empty.png" });
+  await page.screenshot({ path: "artifacts/todo-empty.png" });
   await page.getByLabel("New task", { exact: true }).fill("明天下午交周报");
   await page.getByLabel("New task", { exact: true }).press("Enter");
   await page.waitForFunction(
@@ -105,12 +105,12 @@ try {
     ),
   );
   await page.screenshot({
-    path: "artifacts/telldo-manual.png",
+    path: "artifacts/todo-manual.png",
     fullPage: true,
   });
   await invoke("settings", { language: "zh" });
   await invoke("createTask", {
-    title: "梳理 Telldo 第一版验收清单",
+    title: "梳理 Todo 第一版验收清单",
     list_id: initial.lists[0].id,
     planned_date: new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Shanghai",
@@ -119,7 +119,7 @@ try {
       day: "2-digit",
     }).format(new Date()),
     priority: "high",
-    tags: ["Telldo", "产品"],
+    tags: ["Todo", "产品"],
     notes: "让手动操作保持简单，让每一次 AI 修改都可验证。",
   });
   await invoke("createTask", {
@@ -139,7 +139,7 @@ try {
   await page.locator(".task-body").first().click();
   await page.waitForSelector(".detail");
   await page.screenshot({
-    path: "artifacts/telldo-preview.png",
+    path: "artifacts/todo-preview.png",
     fullPage: true,
   });
   assert.deepEqual(errors, []);

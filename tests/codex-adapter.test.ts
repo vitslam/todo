@@ -273,7 +273,7 @@ describe("Codex adapter capability probing and process boundary", () => {
     expect(call.options.shell).toBe(false);
     expect(call.args).not.toContain(intent);
     expect(call.input).toContain(intent);
-    expect(call.options.cwd).toContain("telldo-codex-");
+    expect(call.options.cwd).toContain("todo-codex-");
     expect(call.args).toContain("--ignore-user-config");
     expect(call.args).toContain("--ignore-rules");
     expect(call.args).toContain("--output-schema");

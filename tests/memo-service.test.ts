@@ -15,7 +15,7 @@ import { MAX_MEMO_FILE_BYTES } from "../src/shared/memo";
 const services: MemoService[] = [];
 const directories: string[] = [];
 function service() {
-  const directory = mkdtempSync(join(tmpdir(), "telldo-memos-"));
+  const directory = mkdtempSync(join(tmpdir(), "todo-memos-"));
   directories.push(directory);
   const instance = new MemoService(directory);
   services.push(instance);

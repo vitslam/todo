@@ -13,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "telldo-context-"));
+  const dir = mkdtempSync(join(tmpdir(), "todo-context-"));
   const tasks = new TaskService(":memory:");
   const memos = new MemoService(dir);
   cleanup.push(

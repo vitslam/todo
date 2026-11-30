@@ -36,7 +36,7 @@ function fixture() {
     );
   return { service, make };
 }
-describe("Telldo permission session", () => {
+describe("Todo permission session", () => {
   it("builds one current task card per applied task ID after multiple steps", () => {
     const { service, make } = fixture();
     const list = service.listLists()[0];

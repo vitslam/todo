@@ -13,15 +13,15 @@ export default function NotificationSettings({ draft, change, isZh }: {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void window.telldo.invoke("notificationStatus").then(value => { if (active) setStatus(value as Status); }).catch(e => { if (active) setError(String(e)); });
-    const off = window.telldo.onEvent(event => {
+    void window.todo.invoke("notificationStatus").then(value => { if (active) setStatus(value as Status); }).catch(e => { if (active) setError(String(e)); });
+    const off = window.todo.onEvent(event => {
       if (event.type === "notification-status") { setStatus(event.data as Status); setRequested(false); }
     });
     return () => { active = false; off(); };
   }, []);
   async function test() {
     setTesting(true); setError(""); setRequested(false);
-    try { setStatus(await window.telldo.invoke("notificationTest", draft.notificationSound) as Status); setRequested(true); }
+    try { setStatus(await window.todo.invoke("notificationTest", draft.notificationSound) as Status); setRequested(true); }
     catch (e) { setError(String(e).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "")); }
     finally { setTesting(false); }
   }
@@ -42,8 +42,8 @@ export default function NotificationSettings({ draft, change, isZh }: {
     </div>
     <div className="notification-tools">
       <button type="button" onClick={() => void test()} disabled={testing || status?.supported === false}><Send size={14} />{t(testing ? "发送中…" : "测试通知", testing ? "Sending…" : "Test notification")}</button>
-      {window.telldo.platform === "darwin" && <button type="button" onClick={() => {
-        setError(""); void window.telldo.invoke("notificationSettings").catch(e => setError(String(e)));
+      {window.todo.platform === "darwin" && <button type="button" onClick={() => {
+        setError(""); void window.todo.invoke("notificationSettings").catch(e => setError(String(e)));
       }}>{t("系统通知设置", "System settings")}<ExternalLink size={13} /></button>}
     </div>
     {(error || status?.lastError) && <p className="notification-feedback notification-error" role="alert">{error || status?.lastError}</p>}

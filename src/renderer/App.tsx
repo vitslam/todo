@@ -277,7 +277,7 @@ type Row = { task: Task; occurrence?: Occurrence; template?: boolean };
 type InsertEdge = "before" | "after";
 type TaskDropIndicator = { id: string; kind: "nest" | InsertEdge; indented?: boolean };
 const api = <T,>(method: string, ...args: unknown[]) =>
-  window.telldo.invoke<T>(method, ...args);
+  window.todo.invoke<T>(method, ...args);
 function Modal({
   children,
   className,
@@ -411,7 +411,7 @@ export default function App() {
         })
         .catch(() => {});
     refresh();
-    return window.telldo.onEvent((event) => {
+    return window.todo.onEvent((event) => {
       if (event.type === "memo-changed") refresh();
     });
   }, []);
@@ -420,9 +420,12 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const shortcutHandler = useRef<(id: ShortcutId) => boolean>(() => false);
   const quickTaskInput = useRef<HTMLInputElement>(null);
+  const listSearchInput = useRef<HTMLInputElement>(null);
+  const listSearchButton = useRef<HTMLButtonElement>(null);
+  const [listSearch, setListSearch] = useState<string | null>(null);
   const [taskTag, setTaskTag] = useState("");
   const [listSortModes, setListSortModes] = useState<Record<string, { sort: string; customOrder: boolean }>>({});
-  const sortKey = "telldo.list-sort." + view;
+  const sortKey = "todo.list-sort." + view;
   const savedSort = localStorage.getItem(sortKey);
   const { sort: taskSort, customOrder } = listSortModes[view] ?? {
     sort: savedSort === "manual" ? "priority" : savedSort ?? "priority",
@@ -442,11 +445,12 @@ export default function App() {
   const [detachDrop, setDetachDrop] = useState<"idle" | "ready" | "over">("idle");
   useEffect(() => {
     setTaskTag("");
+    setListSearch(null);
     dragSource.current = null;
     setDropTarget(null);
     setDetachDrop("idle");
   }, [view]);
-  const mac = window.telldo.platform === "darwin";
+  const mac = window.todo.platform === "darwin";
   const keyHint = (id: ShortcutId) => shortcutLabel(id, mac);
   function resetChatDraft() {
     setSpeech("");
@@ -463,7 +467,7 @@ export default function App() {
     setHistoryOpen(false);
     requestAnimationFrame(() => speechInput.current?.focus());
   }
-  useEffect(() => window.telldo.onEvent(event => {
+  useEffect(() => window.todo.onEvent(event => {
     if (event.type !== "notification-open") return;
     const target = event.data as { kind: string; id: string; listId?: string };
     setSettingsOpen(false);
@@ -521,7 +525,7 @@ export default function App() {
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      const id = matchShortcut(event, window.telldo.platform === "darwin");
+      const id = matchShortcut(event, window.todo.platform === "darwin");
       if (id && shortcutHandler.current(id)) event.preventDefault();
     };
     window.addEventListener("keydown", shortcut);
@@ -571,7 +575,7 @@ export default function App() {
   };
   useEffect(() => {
     void reload().catch((e) => setError(String(e)));
-    return window.telldo.onEvent((event) => {
+    return window.todo.onEvent((event) => {
       if (event.type === "changed") void reload();
       if (event.type === "select") setSelected(String(event.data));
       if (event.type === "progress") {
@@ -594,6 +598,24 @@ export default function App() {
   const tasks = data?.tasks || [],
     lists = data?.lists || [];
   const currentList = lists.find(list => list.id === view);
+  const listSearchLabel = isZh ? "搜索当前清单" : "Search current list";
+  const listSearchOpen = listSearch !== null;
+  const listSearchActive = !!listSearch?.trim();
+  useEffect(() => {
+    if (listSearchOpen) listSearchInput.current?.focus();
+  }, [listSearchOpen]);
+  function openListSearch() {
+    if (listSearchOpen) {
+      listSearchInput.current?.focus();
+      listSearchInput.current?.select();
+    } else {
+      setListSearch("");
+    }
+  }
+  function closeListSearch() {
+    setListSearch(null);
+    requestAnimationFrame(() => listSearchButton.current?.focus());
+  }
   const showTaskHierarchy = !!currentList && !search;
   const allRows = useMemo(
     () => data ? projectTaskRows(data, zone) : [],
@@ -644,7 +666,7 @@ export default function App() {
     return 0;
   });
   const { active: activeRows, completed: completedRows } = showTaskHierarchy
-    ? groupListTaskRows(workspaceRows, showDone, taskTag)
+    ? groupListTaskRows(workspaceRows, showDone, taskTag, listSearch ?? "")
     : {
         active: workspaceRows.filter(({ task }) => task.status !== "done"),
         completed: workspaceRows.filter(({ task }) => task.status === "done"),
@@ -667,7 +689,7 @@ export default function App() {
     }
     listDragSource.current = listId;
     event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-telldo-list", listId);
+    event.dataTransfer.setData("application/x-todo-list", listId);
   }
   function listInsertion(event: DragEvent<HTMLButtonElement>, index: number) {
     const sourceId = listDragSource.current;
@@ -758,7 +780,7 @@ export default function App() {
     dragSource.current = { task, groupId };
     if (task.parent_id) setDetachDrop("ready");
     event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-telldo-task", task.id);
+    event.dataTransfer.setData("application/x-todo-task", task.id);
   }
   function hoverTaskDrop(event: DragEvent<HTMLDivElement>, groupId: string, groupRows: Row[], index: number) {
     if (!dragSource.current) return;
@@ -1094,7 +1116,7 @@ export default function App() {
                       kind: a.kind,
                       previewUrl:
                         a.kind === "image"
-                          ? `telldo-memo://attachment/${a.id}`
+                          ? `todo-memo://attachment/${a.id}`
                           : undefined,
                     })),
                   }
@@ -1248,7 +1270,9 @@ export default function App() {
       case "history": void showHistory().catch(error => setError(String(error))); return true;
       case "new-list": setListDialog({ name: "", color: nextListColor(lists) }); return true;
       case "settings": setSettingsOpen(true); return true;
+      case "search":
       case "timeline-search":
+        if (id === "search" && currentList) { openListSearch(); return true; }
         setView("memos"); setSearch(""); setSelected(null);
         requestAnimationFrame(() => { const input = document.querySelector<HTMLInputElement>(".memo-search-input"); input?.focus(); input?.select(); });
         return true;
@@ -1715,6 +1739,38 @@ export default function App() {
                         {value: "title", label: isZh ? "按名称" : "By name"},
                       ]} />
                   </div>
+                  {listSearchOpen ? (
+                    <div className="list-search" role="search" aria-label={listSearchLabel}>
+                      <Search size={15} aria-hidden="true" />
+                      <input
+                        ref={listSearchInput}
+                        aria-label={listSearchLabel}
+                        placeholder={listSearchLabel + "…"}
+                        value={listSearch ?? ""}
+                        onChange={event => setListSearch(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === "Escape" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+                            event.preventDefault();
+                            closeListSearch();
+                          }
+                        }}
+                      />
+                      <button type="button" aria-label={isZh ? "关闭清单搜索" : "Close list search"} onClick={closeListSearch}>
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      ref={listSearchButton}
+                      type="button"
+                      className="list-search-button"
+                      aria-label={listSearchLabel}
+                      title={`${listSearchLabel} · ${keyHint("search")}`}
+                      onClick={openListSearch}
+                    >
+                      <Search size={15} />
+                    </button>
+                  )}
                 </div>}
                 <div className="task-list">
                   {visibleGroups.length ? (
@@ -1832,8 +1888,8 @@ export default function App() {
                         <span className="orbit one" />
                         <span className="orbit two" />
                       </div>
-                      <h3>{taskTag ? (isZh ? "没有匹配的任务" : "No matching tasks") : t("All done for now")}</h3>
-                      <p>{taskTag ? <button onClick={() => setTaskTag("")}>{isZh ? "清除标签筛选" : "Clear tag filter"}</button> : t("A little space for your next idea.")}</p>
+                      <h3>{taskTag || listSearchActive ? (isZh ? "没有匹配的任务" : "No matching tasks") : t("All done for now")}</h3>
+                      {(!listSearchActive || taskTag) && <p>{taskTag ? <button onClick={() => setTaskTag("")}>{isZh ? "清除标签筛选" : "Clear tag filter"}</button> : t("A little space for your next idea.")}</p>}
                     </div>
                   )}
                 </div>
@@ -2438,7 +2494,7 @@ function TaskDetail({
           <button
             className="task-card-icon"
             aria-label={t("Add attachments in conversation")}
-            title={`${t("Add attachments in conversation")} · ${t("Paste an image")} (${window.telldo.platform === "darwin" ? "⌘V" : "Ctrl+V"})`}
+            title={`${t("Add attachments in conversation")} · ${t("Paste an image")} (${window.todo.platform === "darwin" ? "⌘V" : "Ctrl+V"})`}
             onClick={() => attachmentInput.current?.click()}
           >
             <Paperclip size={17} />
@@ -2811,7 +2867,7 @@ function SettingsDialog({
             void act(async () => {
               await api("settings", draft);
               close();
-            }, "Saved")
+            })
           }
         >
           {t("Save settings")}
@@ -3079,7 +3135,7 @@ function ProposalDialog({
                         <span key={file.id}>
                           {file.kind === "image" ? (
                             <img
-                              src={`telldo-memo://attachment/${file.id}`}
+                              src={`todo-memo://attachment/${file.id}`}
                               alt=""
                             />
                           ) : (

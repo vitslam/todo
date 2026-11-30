@@ -35,7 +35,7 @@ import {
   type CalendarApplyResult,
 } from "../shared/calendar";
 const api = <T,>(method: string, ...args: unknown[]) =>
-  window.telldo.invoke<T>(method, ...args);
+  window.todo.invoke<T>(method, ...args);
 function saved(key: string, fallback: string) {
   try {
     return localStorage.getItem(key) || fallback;
@@ -75,9 +75,9 @@ export default function PlannedView({
   const text = (zh: string, en: string) => (isZh ? zh : en);
   // Start existing installs in month view once, then remember explicit choices.
   const [mode, setMode] = useState(() =>
-    saved("telldo.planned.view.v2", "month") === "list" ? "list" : "month",
+    saved("todo.planned.view.v2", "month") === "list" ? "list" : "month",
   );
-  const [listId, setListId] = useState(() => saved("telldo.planned.list", ""));
+  const [listId, setListId] = useState(() => saved("todo.planned.list", ""));
   const [selected, setSelected] = useState<string | null>(null),
     [day, setDay] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false),
@@ -86,7 +86,7 @@ export default function PlannedView({
   const [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [working, setWorking] = useState(false);
-  const [undoId, setUndoId] = useState(() => saved("telldo.calendar.undo", ""));
+  const [undoId, setUndoId] = useState(() => saved("todo.calendar.undo", ""));
   const [preview, setPreview] = useState<CalendarChangePreview | null>(null),
     [previewBusy, setPreviewBusy] = useState(false);
   const previewGeneration = useRef(0);
@@ -130,10 +130,10 @@ export default function PlannedView({
     selectionProjection?.rows.find((r) => r.key === selected) ||
     selectionProjection?.unscheduled.find((r) => r.key === selected);
   useEffect(() => {
-    remember("telldo.planned.view.v2", mode);
+    remember("todo.planned.view.v2", mode);
   }, [mode]);
   useEffect(() => {
-    remember("telldo.planned.list", filter);
+    remember("todo.planned.list", filter);
   }, [filter]);
   const select = (r: CalendarRow) => {
     setSelected(r.key);
@@ -176,7 +176,7 @@ export default function PlannedView({
     await run(async () => {
       const result = await api<CalendarApplyResult>("calendarApply", request);
       setUndoId(result.undoId);
-      remember("telldo.calendar.undo", result.undoId);
+      remember("todo.calendar.undo", result.undoId);
       setPreview(null);
       setMessage(
         text("日期已更新", "Date updated") +
@@ -279,13 +279,13 @@ export default function PlannedView({
   const dragStart = (e: DragEvent, r: CalendarRow) => {
     // Keep the versions from pointer-down, even if an AI edit refreshes the snapshot mid-drag.
     draggedRow.current = structuredClone(r);
-    e.dataTransfer.setData("application/x-telldo-task", r.key);
+    e.dataTransfer.setData("application/x-todo-task", r.key);
     e.dataTransfer.effectAllowed = "move";
   };
   const drop = (e: DragEvent, date: string) => {
     e.preventDefault();
     e.currentTarget.classList.remove("drag-over");
-    const key = e.dataTransfer.getData("application/x-telldo-task");
+    const key = e.dataTransfer.getData("application/x-todo-task");
     const r = draggedRow.current;
     draggedRow.current = null;
     if (r?.key === key) move(r, date);
@@ -540,7 +540,7 @@ export default function PlannedView({
                 void run(async () => {
                   await api("calendarUndo", undoId);
                   setUndoId("");
-                  remember("telldo.calendar.undo", "");
+                  remember("todo.calendar.undo", "");
                   setMessage(text("已撤销日期修改", "Date change undone"));
                 })
               }
@@ -578,7 +578,7 @@ export default function PlannedView({
             const r = draggedRow.current;
             draggedRow.current = null;
             if (
-              r?.key === e.dataTransfer.getData("application/x-telldo-task") &&
+              r?.key === e.dataTransfer.getData("application/x-todo-task") &&
               !r.occurrence &&
               r.task.planned_date
             ) {

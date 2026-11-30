@@ -18,7 +18,7 @@ export default function TaskActivity({task,lists,zone,isZh}: {task:Task;lists:Li
   setLoading(true);
   setError("");
   try {
-   const page = await window.telldo.invoke<Page>("taskActivity", task.id, offset);
+   const page = await window.todo.invoke<Page>("taskActivity", task.id, offset);
    if (request !== latestLoad.current) return;
    setEvents(previous => offset ? [...previous, ...page.events] : page.events);
    setMore(page.hasMore);

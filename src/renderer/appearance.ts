@@ -13,7 +13,7 @@ export function applyAppearance(value: Appearance, persist = false) {
       : root.dataset.appearance;
   if (persist) {
     try {
-      localStorage.setItem("telldo.appearance", JSON.stringify(value));
+      localStorage.setItem("todo.appearance", JSON.stringify(value));
     } catch {}
   }
 }
@@ -23,7 +23,7 @@ system.addEventListener("change", () => {
 });
 try {
   applyAppearance(
-    JSON.parse(localStorage.getItem("telldo.appearance") || "{}"),
+    JSON.parse(localStorage.getItem("todo.appearance") || "{}"),
   );
 } catch {
   applyAppearance({ theme: "mono", appearance: "system" });

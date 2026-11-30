@@ -3,24 +3,24 @@ import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-const executablePath = process.env.TELLDO_EXECUTABLE;
+const executablePath = process.env.TODO_EXECUTABLE;
 for (const key of [
-  "TELLDO_SSH_HOST",
-  "TELLDO_SSH_USER",
-  "TELLDO_SSH_RUNNER_PATH",
+  "TODO_SSH_HOST",
+  "TODO_SSH_USER",
+  "TODO_SSH_RUNNER_PATH",
 ]) {
   if (!process.env[key])
     throw Error(`Set ${key} for the explicit opt-in live SSH test`);
 }
 if (!executablePath)
-  throw Error("Set TELLDO_EXECUTABLE to the packaged desktop executable");
-const dir = await mkdtemp(join(tmpdir(), "telldo-ssh-desktop-"));
+  throw Error("Set TODO_EXECUTABLE to the packaged desktop executable");
+const dir = await mkdtemp(join(tmpdir(), "todo-ssh-desktop-"));
 const application = await electron.launch({
   executablePath,
   args: process.platform === "linux" ? ["--no-sandbox"] : [],
   env: {
     ...process.env,
-    TELLDO_TEST_DATA: dir,
+    TODO_TEST_DATA: dir,
     ELECTRON_DISABLE_SECURITY_WARNINGS: "true",
   },
 });
@@ -30,22 +30,22 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.waitForSelector(".app-shell");
   const invoke = (method, ...args) =>
-    page.evaluate(({ method, args }) => window.telldo.invoke(method, ...args), {
+    page.evaluate(({ method, args }) => window.todo.invoke(method, ...args), {
       method,
       args,
     });
   await page.waitForFunction(
-    async () => !!(await window.telldo.invoke("snapshot")).capabilities,
+    async () => !!(await window.todo.invoke("snapshot")).capabilities,
   );
   await invoke("settings", {
     language: "zh",
     aiTransport: "ssh",
-    sshHost: process.env.TELLDO_SSH_HOST,
-    sshUser: process.env.TELLDO_SSH_USER,
-    sshPort: Number(process.env.TELLDO_SSH_PORT || 22),
-    sshCodexPath: process.env.TELLDO_SSH_CODEX_PATH || "",
-    sshRunnerPath: process.env.TELLDO_SSH_RUNNER_PATH,
-    sshProxyUrl: process.env.TELLDO_SSH_PROXY_URL || "",
+    sshHost: process.env.TODO_SSH_HOST,
+    sshUser: process.env.TODO_SSH_USER,
+    sshPort: Number(process.env.TODO_SSH_PORT || 22),
+    sshCodexPath: process.env.TODO_SSH_CODEX_PATH || "",
+    sshRunnerPath: process.env.TODO_SSH_RUNNER_PATH,
+    sshProxyUrl: process.env.TODO_SSH_PROXY_URL || "",
     timeZone: "Asia/Shanghai",
   });
   let snapshot = await invoke("snapshot");
@@ -83,7 +83,7 @@ try {
   await page.reload();
   await page.waitForSelector(".app-shell");
   await mkdir("artifacts", { recursive: true });
-  await page.screenshot({ path: "artifacts/telldo-mac-ssh.png" });
+  await page.screenshot({ path: "artifacts/todo-mac-ssh.png" });
   await invoke("undoProposal", proposalId);
   snapshot = await invoke("snapshot");
   assert.equal(snapshot.tasks.length, 1);

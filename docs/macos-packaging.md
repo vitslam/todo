@@ -18,10 +18,10 @@ Both architectures were rebuilt with the requested SSH transport and final Pytho
 
 | Artifact | Bytes | SHA256 |
 | --- | ---: | --- |
-| `Telldo-0.1.0-mac-arm64-unsigned.zip` | 126582326 | `46e5e2e3f742ca6012f6020360acaa05a1e3f672749d891bcd12229bce5ef4f9` |
-| `Telldo-0.1.0-mac-x64-unsigned.zip` | 130793623 | `c0cf36eaaa7725e95c5689de8494b28ab1ab7f0bba0f0ec7c76e822842b582c9` |
+| `Apple Silicon ZIP (0.1.0)` | 126582326 | `46e5e2e3f742ca6012f6020360acaa05a1e3f672749d891bcd12229bce5ef4f9` |
+| `Intel ZIP (0.1.0)` | 130793623 | `c0cf36eaaa7725e95c5689de8494b28ab1ab7f0bba0f0ec7c76e822842b582c9` |
 
-The cross-build manifests alone do not establish runtime execution. A subsequent **Apple Silicon Mac runtime acceptance passed** after local ad-hoc signing: full manual GUI flow and Mac → SSH → company Codex → local transaction create/undo (14.055 seconds, no renderer errors). The verified client is installed at `/Users/developer/Applications/Telldo.app`, configured for the supplied SSH endpoint, with zero user tasks. Its live SQLite directory is `/Users/developer/Library/Application Support/Telldo/`.
+The cross-build manifests alone do not establish runtime execution. A subsequent **Apple Silicon Mac runtime acceptance passed** after local ad-hoc signing: full manual GUI flow and Mac → SSH → company Codex → local transaction create/undo (14.055 seconds, no renderer errors). The verified client is installed at `/Users/developer/Applications/Todo.app`, configured for the supplied SSH endpoint, with zero user tasks. Its live SQLite directory is `/Users/developer/Library/Application Support/Todo/`.
 
 The Intel archive remains untested on Intel macOS. System notification permission/delivery and future network availability are not established by these tests. See [acceptance details](acceptance.md).
 

@@ -27,6 +27,17 @@ describe("task rows shared with sidebar counts", () => {
     expect(ids(groupListTaskRows(rows.filter(row => row.task.id !== "child"), true, "").completed))
       .toEqual(["parent", "done-child"]);
   });
+  it("filters by title, notes or tag while retaining matching subtasks under their parent", () => {
+    const child = { ...task, id: "child", parent_id: task.id, notes: "Rollback instructions", tags: ["Release"] };
+    const done = { ...task, id: "done", title: "Release finished", status: "done" as const };
+    const rows = [task, child, done].map(task => ({ task }));
+    const ids = (rows: { task: Task }[]) => rows.map(({ task }) => task.id);
+
+    expect(ids(groupListTaskRows(rows, false, "", "  ROLLBACK ").active)).toEqual(["run", "child"]);
+    expect(ids(groupListTaskRows(rows, false, "Release", "release").active)).toEqual(["run", "child"]);
+    expect(ids(groupListTaskRows(rows, true, "", "finished").completed)).toEqual(["done"]);
+    expect(groupListTaskRows(rows, false, "", "finished").active).toEqual([]);
+  });
   it("orders equal-priority tasks by latest activity, using creation time without history", () => {
     const recentlyEdited = { ...task, id: "edited", priority: "medium" as const,
       latestActivityAt: "2026-11-20T00:00:00.000Z" };

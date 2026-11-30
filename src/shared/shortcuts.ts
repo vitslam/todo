@@ -1,4 +1,4 @@
-export type ShortcutId = "assistant" | "memos" | "today" | "planned" | "anytime" | "focus-ai" | "new-chat" | "history" | "attach" | "stop" | "new-task" | "new-list" | "timeline-search" | "settings" | "help" | "submit";
+export type ShortcutId = "assistant" | "memos" | "today" | "planned" | "anytime" | "focus-ai" | "new-chat" | "history" | "attach" | "stop" | "new-task" | "new-list" | "search" | "timeline-search" | "settings" | "help" | "submit";
 export interface Shortcut {
   id: ShortcutId; group: "navigation" | "conversation" | "tasks" | "general" | "editing";
   code: string; key: string; shift?: boolean; hidden?: boolean; zh: string; en: string;
@@ -16,7 +16,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "stop", group: "conversation", code: "Period", key: ".", zh: "停止回复", en: "Stop response" },
   { id: "new-task", group: "tasks", code: "KeyT", key: "T", zh: "添加待办", en: "Add a task" },
   { id: "new-list", group: "tasks", code: "KeyN", key: "N", shift: true, zh: "新建清单", en: "New list" },
-  { id: "timeline-search", group: "general", code: "KeyF", key: "F", zh: "搜索时间线", en: "Search Timeline" },
+  { id: "search", group: "general", code: "KeyF", key: "F", zh: "搜索当前清单或时间线", en: "Search current list or Timeline" },
   { id: "timeline-search", group: "general", code: "KeyK", key: "K", hidden: true, zh: "搜索时间线", en: "Search Timeline" },
   { id: "settings", group: "general", code: "Comma", key: ",", zh: "设置", en: "Settings" },
   { id: "help", group: "general", code: "Slash", key: "/", zh: "快捷键", en: "Keyboard shortcuts" },

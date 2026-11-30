@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatSession, ConversationMessage } from "../shared/chat-history";
 
-const activeKey = "telldo.active-chat";
+const activeKey = "todo.active-chat";
 function initialId() {
   try {
     const saved = localStorage.getItem(activeKey);
@@ -31,7 +31,7 @@ export function useChatHistory(onError: (message: string) => void) {
     if (!snapshot.messages.length || (saved.current?.id === snapshot.id && saved.current.messages === snapshot.messages))
       return queue.current;
     const write = queue.current.catch(() => {}).then(async () => {
-      await window.telldo.invoke("chatHistorySave", snapshot.id, snapshot.messages);
+      await window.todo.invoke("chatHistorySave", snapshot.id, snapshot.messages);
       saved.current = snapshot;
     });
     queue.current = write;
@@ -42,7 +42,7 @@ export function useChatHistory(onError: (message: string) => void) {
   useEffect(() => {
     let cancelled = false;
     const id = current.current.id;
-    void window.telldo.invoke("chatHistoryLoad", id).then(value => {
+    void window.todo.invoke("chatHistoryLoad", id).then(value => {
       if (cancelled) return;
       const session = value as ChatSession | null;
       const restored = session?.messages ?? [];
@@ -89,7 +89,7 @@ export function useChatHistory(onError: (message: string) => void) {
     clearTimeout(timer.current);
     try {
       await persist();
-      const session = id ? await window.telldo.invoke("chatHistoryLoad", id) as ChatSession | null : null;
+      const session = id ? await window.todo.invoke("chatHistoryLoad", id) as ChatSession | null : null;
       if (id && !session) throw Error("对话不存在 / Chat no longer exists");
       const nextId = session?.id ?? crypto.randomUUID();
       const nextMessages = session?.messages ?? [];

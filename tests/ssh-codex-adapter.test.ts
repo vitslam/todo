@@ -16,7 +16,7 @@ const settings: SshCodexSettings = {
   user: "developer",
   port: 2222,
   codexPath: "/home/developer/.local/bin/codex",
-  runnerPath: "/opt/telldo/resources/ssh-codex-runner.py",
+  runnerPath: "/opt/todo/resources/ssh-codex-runner.py",
   proxyUrl: "http://192.0.2.10:3128",
 };
 const caps = {

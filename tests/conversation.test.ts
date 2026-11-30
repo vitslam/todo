@@ -13,6 +13,19 @@ describe("conversation response boundaries", () => {
     expect(parseAIResponse(answer).actions).toEqual([]);
     expect(() => parseProposal(answer)).toThrow();
   });
+  it("requires explicit remaining work to continue after applying a proposal", () => {
+    const create = {
+      ...answer,
+      actions: [{ type: "create", temp_id: "new", patch: { title: "Review screenshot", list_id: "work" } }],
+    };
+    expect(parseAIResponse(create).remainingWork).toBeUndefined();
+    expect(parseAIResponse({ ...create, remaining_work: null }).remainingWork).toBeUndefined();
+    expect(parseAIResponse({ ...create, remaining_work: "  Schedule its follow-up  " }).remainingWork)
+      .toBe("Schedule its follow-up");
+    expect(parseAIResponse({ ...create, remaining_work: "Later", awaiting_reply: true }).remainingWork)
+      .toBeUndefined();
+    expect(parseAIResponse({ ...answer, remaining_work: "Later" }).remainingWork).toBeUndefined();
+  });
   it("rejects malformed answers and invalid mutation targets", () => {
     expect(() => parseAIResponse({ ...answer, summary: "" })).toThrow();
     expect(() =>
@@ -28,6 +41,8 @@ describe("conversation response boundaries", () => {
         proposalId: "approved-1",
         status: "applied",
         summary: "x".repeat(2500),
+        remainingWork: "Create the other requested task",
+        affectedTaskIds: ["task-1", 123, ""],
         secret: "must-not-send",
         actions: ["untrusted"],
       },
@@ -36,6 +51,8 @@ describe("conversation response boundaries", () => {
       proposalId: "approved-1",
       status: "applied",
       summary: "x".repeat(2000),
+      remainingWork: "Create the other requested task",
+      affectedTaskIds: ["task-1"],
     });
     expect(
       conversationContext({

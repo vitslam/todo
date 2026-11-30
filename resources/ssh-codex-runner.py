@@ -508,7 +508,7 @@ class Runtime:
                 # Ignore lifecycle, reasoning and usage notifications completely.
 
             send(dict(id=1, method="initialize", params=dict(
-                clientInfo=dict(name="telldo", title="Todo", version="0.2.0"), capabilities=dict(experimentalApi=True))))
+                clientInfo=dict(name="todo", title="Todo", version="0.2.0"), capabilities=dict(experimentalApi=True))))
             while not completed:
                 self.check()
                 if not selector.get_map():
@@ -695,7 +695,7 @@ def main():
         for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, runtime.cancel)
         threading.Thread(target=runtime.watch_stdin, daemon=True).start()
-        with tempfile.TemporaryDirectory(prefix="telldo-codex-ssh-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="todo-codex-ssh-") as cwd:
             caps = runtime.probe(cwd)
             if request["mode"] == "probe":
                 runtime.check()

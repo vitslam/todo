@@ -3,18 +3,18 @@ import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-const dir = await mkdtemp(join(tmpdir(), "telldo-calendar-"));
+const dir = await mkdtemp(join(tmpdir(), "todo-calendar-"));
 const application = await electron.launch({
-  ...(process.env.TELLDO_EXECUTABLE
-    ? { executablePath: process.env.TELLDO_EXECUTABLE }
+  ...(process.env.TODO_EXECUTABLE
+    ? { executablePath: process.env.TODO_EXECUTABLE }
     : {}),
   args: [
-    ...(process.env.TELLDO_EXECUTABLE ? [] : ["out/main/index.js"]),
+    ...(process.env.TODO_EXECUTABLE ? [] : ["out/main/index.js"]),
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
   ],
   env: {
     ...process.env,
-    TELLDO_TEST_DATA: dir,
+    TODO_TEST_DATA: dir,
     PATH: "/usr/bin:/bin",
     ELECTRON_DISABLE_SECURITY_WARNINGS: "true",
   },
@@ -25,12 +25,12 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.waitForSelector(".app-shell");
   const invoke = (method, ...args) =>
-    page.evaluate(({ method, args }) => window.telldo.invoke(method, ...args), {
+    page.evaluate(({ method, args }) => window.todo.invoke(method, ...args), {
       method,
       args,
     });
   await page.waitForFunction(
-    async () => !!(await window.telldo.invoke("snapshot")).capabilities,
+    async () => !!(await window.todo.invoke("snapshot")).capabilities,
   );
   await invoke("settings", { language: "en", timeZone: "Asia/Shanghai" });
   let data = await invoke("snapshot");
@@ -87,7 +87,7 @@ try {
   const waitTask = (id, field, value) =>
     page.waitForFunction(
       async ({ id, field, value, range }) =>
-        (await window.telldo.invoke("snapshot", range)).tasks.find(
+        (await window.todo.invoke("snapshot", range)).tasks.find(
           (t) => t.id === id,
         )?.[field] === value,
       { id, field, value, range },
@@ -220,7 +220,7 @@ try {
   );
   await page.waitForFunction(
     async ({ series, range }) =>
-      (await window.telldo.invoke("snapshot", range)).occurrences.find(
+      (await window.todo.invoke("snapshot", range)).occurrences.find(
         (o) => o.series_id === series.id && o.occurrence_key === "2031-02-14",
       )?.override_date === "2031-02-16",
     { series, range },
@@ -244,7 +244,7 @@ try {
     .click();
   await page.waitForFunction(
     async (range) =>
-      (await window.telldo.invoke("snapshot", range)).tasks.some(
+      (await window.todo.invoke("snapshot", range)).tasks.some(
         (t) =>
           t.title === "Created from date cell" &&
           t.planned_date === "2031-02-22" &&
@@ -285,7 +285,7 @@ try {
   if (await closeDay.count()) await closeDay.click();
   await mkdir("artifacts", { recursive: true });
   await page.screenshot({
-    path: "artifacts/telldo-calendar.png",
+    path: "artifacts/todo-calendar.png",
     fullPage: true,
   });
   assert.deepEqual(errors, []);
@@ -313,7 +313,7 @@ try {
   const page = await application.firstWindow();
   await mkdir("artifacts", { recursive: true });
   await page.screenshot({
-    path: "artifacts/telldo-calendar-failure.png",
+    path: "artifacts/todo-calendar-failure.png",
     fullPage: true,
   });
   console.error(await page.locator("body").innerText());

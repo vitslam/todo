@@ -19,7 +19,7 @@ interface NotificationHost {
   changed(): void;
 }
 export function notificationTarget(id: string): NotificationTarget | undefined {
-  const match = /^telldo\.(task|chat)\.([0-9a-f-]{36})(?:\.|$)/i.exec(id);
+  const match = /^todo\.(task|chat)\.([0-9a-f-]{36})(?:\.|$)/i.exec(id);
   return match ? { kind: match[1] as "task" | "chat", id: match[2] } : undefined;
 }
 
@@ -64,15 +64,15 @@ export class NotificationService {
       this.publish(options, { kind: "task", id: items[0].taskId }, () => this.schedules.retryNotifications(items));
     if (startup || notices.length > 3) {
       deliver(notices, {
-        id: `telldo.task.${notices[0].taskId}.summary.${now.getTime()}`,
-        groupId: "telldo.reminders", title: chinese ? "待办提醒" : "Task reminders",
+        id: `todo.task.${notices[0].taskId}.summary.${now.getTime()}`,
+        groupId: "todo.reminders", title: chinese ? "待办提醒" : "Task reminders",
         subtitle: chinese ? `${notices.length} 项待办等你查看` : `${notices.length} tasks to review`,
         body: notices.slice(0, 3).map(item => item.title).join(" · "),
       });
     } else for (const item of notices) {
       deliver([item], {
-        id: `telldo.task.${item.taskId}.${item.occurrenceKey || "once"}.${item.fireAt}`,
-        groupId: "telldo.reminders", title: item.title,
+        id: `todo.task.${item.taskId}.${item.occurrenceKey || "once"}.${item.fireAt}`,
+        groupId: "todo.reminders", title: item.title,
         subtitle: chinese ? "待办提醒" : "Task reminder",
         body: item.body || (chinese ? "到提醒时间了，点击查看待办。" : "It's time. Click to view your task."),
       });
@@ -84,7 +84,7 @@ export class NotificationService {
     const id = typeof chatId === "string" && /^[0-9a-f-]{36}$/i.test(chatId) ? chatId : undefined;
     const chinese = this.host.isChinese();
     this.publish({
-      ...(id ? { id: `telldo.chat.${id}` } : {}), groupId: "telldo.conversations",
+      ...(id ? { id: `todo.chat.${id}` } : {}), groupId: "todo.conversations",
       title: needsApproval ? (chinese ? "有更改等待你确认" : "Changes ready for review") : (chinese ? "回复已就绪" : "Your reply is ready"),
       body: chinese ? "点击回到对话，继续安排。" : "Click to return to your conversation.",
     }, id ? { kind: "chat", id } : undefined);
@@ -93,7 +93,7 @@ export class NotificationService {
     this.lastError = "";
     if (!this.host.supported()) throw Error("System notifications are unavailable / 当前系统不支持通知");
     const chinese = this.host.isChinese();
-    if (!this.publish({ groupId: "telldo.test", title: "Todo", silent: !sound,
+    if (!this.publish({ groupId: "todo.test", title: "Todo", silent: !sound,
       body: chinese ? "通知已准备好，让重要的事如期发生。" : "You're all set. A little nudge, right on time." }))
       throw Error(this.lastError);
     return this.status();

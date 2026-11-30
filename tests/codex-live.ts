@@ -6,7 +6,7 @@ async function main() {
     resourceDir: process.cwd() + "/resources",
     timeoutMs: 120000,
   });
-  const caps = await adapter.probe(process.env.TELLDO_CODEX_PATH);
+  const caps = await adapter.probe(process.env.TODO_CODEX_PATH);
   console.log(
     JSON.stringify({
       phase: "probe",
@@ -21,7 +21,7 @@ async function main() {
   );
   if (!caps.available) throw new Error(caps.reason);
   const zone =
-    process.env.TELLDO_TIME_ZONE ??
+    process.env.TODO_TIME_ZONE ??
     Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = DateTime.now().setZone(zone).toISODate();
   const result = await adapter.run(

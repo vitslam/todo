@@ -1214,7 +1214,7 @@ export class TaskService {
   }
   exportData(): object {
     return this.db.transaction(() => ({
-      format: "telldo",
+      format: "todo",
       version: 1,
       exported_at: now(),
       lists: this.listLists(),
@@ -1244,7 +1244,7 @@ export class TaskService {
     )
       throw new Error("Invalid schedule arrays");
     if (
-      data.format !== "telldo" ||
+      (data.format !== "todo" && data.format !== "telldo") ||
       data.version !== 1 ||
       !Array.isArray(data.lists) ||
       !Array.isArray(data.tasks) ||
@@ -1431,7 +1431,7 @@ export class TaskService {
     const contents = JSON.stringify(this.exportData(), null, 2);
     const temporary = join(
       dirname(resolve(destination)),
-      `.telldo-export-${id()}.tmp`,
+      `.todo-export-${id()}.tmp`,
     );
     try {
       await writeFile(temporary, contents, {

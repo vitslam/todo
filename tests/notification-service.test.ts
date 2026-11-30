@@ -73,9 +73,9 @@ describe("desktop notification delivery", () => {
   });
   it("routes persisted Notification Center IDs and ignores other apps", () => {
     const id="12345678-1234-1234-1234-123456789abc";
-    expect(notificationTarget(`telldo.task.${id}.once.date`)).toEqual({kind:"task",id});
-    expect(notificationTarget(`telldo.chat.${id}`)).toEqual({kind:"chat",id});
+    expect(notificationTarget(`todo.task.${id}.once.date`)).toEqual({kind:"task",id});
+    expect(notificationTarget(`todo.chat.${id}`)).toEqual({kind:"chat",id});
     expect(notificationTarget(`other.task.${id}`)).toBeUndefined();
-    expect(notificationTarget(`telldo.chat.${id}invalid`)).toBeUndefined();
+    expect(notificationTarget(`todo.chat.${id}invalid`)).toBeUndefined();
   });
 });

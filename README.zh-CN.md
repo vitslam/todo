@@ -60,8 +60,8 @@ Todo 支持简体中文和英文。
 在 Mac 上准备 **Git、Node.js 22.12 或更新版本，以及 npm**。
 
 ```sh
-git clone https://github.com/vitslam/telldo.git
-cd telldo
+git clone https://github.com/vitslam/todo.git
+cd todo
 npm ci
 npm run package:mac
 ```
@@ -102,7 +102,7 @@ SSH 模式只在远端运行 Codex，任务数据库仍留在桌面客户端所�
 
 ## 你的数据
 
-通过「设置 → 备份数据库」或「导出 JSON」保存工作副本。「打开数据目录」可以查看实际存储位置；macOS 默认位于 `~/Library/Application Support/Telldo/`。
+通过「设置 → 备份数据库」或「导出 JSON」保存工作副本。「打开数据目录」可以查看实际存储位置；macOS 默认位于 `~/Library/Application Support/Todo/`。
 
 不要通过网盘同步正在使用的 SQLite 数据库，可备份或传输导出的文件。JSON 导入会生成新 ID、保留任务关系，不覆盖已有任务。详见 [数据与备份模型](docs/data-model.md)。
 
@@ -132,6 +132,6 @@ npm run test:calendar   # 桌面日历流程，需要图形环境
 | [0.2.0 验收](docs/calendar-acceptance.md) | 已验证流程及当前平台限制 |
 | [原版验收](docs/acceptance.md) | 历史测试及 Linux 无桌面验收环境 |
 
-发现问题或有新想法？欢迎 [提交 Issue](https://github.com/vitslam/telldo/issues)，说明预期行为、实际结果和使用平台。
+发现问题或有新想法？欢迎 [提交 Issue](https://github.com/vitslam/todo/issues)，说明预期行为、实际结果和使用平台。
 
 [MIT License](LICENSE) · 把想法放下来，把日子过轻一点。

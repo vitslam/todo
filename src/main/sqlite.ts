@@ -60,7 +60,7 @@ class SQLiteDatabase {
   ): (...args: Args) => T {
     return (...args: Args): T => {
       const nested = this.depth > 0,
-        savepoint = `telldo_${++this.sequence}`;
+        savepoint = `todo_${++this.sequence}`;
       this.exec(nested ? `SAVEPOINT ${savepoint}` : "BEGIN IMMEDIATE");
       this.depth++;
       try {

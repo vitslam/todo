@@ -8,7 +8,7 @@ In Todo settings choose SSH for AI, then provide host, username, port, remote Co
 
 - Host: `198.51.100.10`, user: `developer`, port: `2222`.
 - Remote Codex: `/home/developer/.local/bin/codex`.
-- Runner: `/opt/telldo/resources/ssh-codex-runner.py`.
+- Runner: `/opt/todo/resources/ssh-codex-runner.py`.
 - Optional proxy: `http://192.0.2.10:3128`.
 
 The helper is part of this repository and needs Python 3 on the company computer. No daemon or public HTTP port is required. Before the first connection, use your ordinary SSH client to establish the trusted host key and working key/agent authentication. Todo uses `BatchMode=yes` and `StrictHostKeyChecking=yes`; it does not bypass a changed or unknown host key, prompt for passwords, or store credentials. Agent forwarding, SSH tunnel forwards and local-command hooks are disabled for this invocation. Remote Codex reuses its existing login. Neither the Mac adapter nor helper reads or copies Codex credential files.
@@ -33,4 +33,4 @@ Apple Silicon macOS desktop acceptance passed with the packaged app, locally ad-
 
 ## Optional live desktop test
 
-`npm run test:ssh-desktop` uses temporary synthetic tasks and may consume your Codex quota. Set `TELLDO_EXECUTABLE`, `TELLDO_SSH_HOST`, `TELLDO_SSH_USER`, and `TELLDO_SSH_RUNNER_PATH`; optionally set `TELLDO_SSH_PORT` (default22), `TELLDO_SSH_CODEX_PATH` and `TELLDO_SSH_PROXY_URL`. No company endpoint is built into the public test.
+`npm run test:ssh-desktop` uses temporary synthetic tasks and may consume your Codex quota. Set `TODO_EXECUTABLE`, `TODO_SSH_HOST`, `TODO_SSH_USER`, and `TODO_SSH_RUNNER_PATH`; optionally set `TODO_SSH_PORT` (default22), `TODO_SSH_CODEX_PATH` and `TODO_SSH_PROXY_URL`. No company endpoint is built into the public test.

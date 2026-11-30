@@ -147,6 +147,7 @@ export interface ProposalInput {
   actions: ProposalAction[];
 }
 export interface AIResponse extends ProposalInput {
+  remainingWork?: string;
   awaitingReply?: boolean;
   replyOptions?: string[];
   /** A host-side bounded read request; never a mutation proposal. */
@@ -222,6 +223,6 @@ export interface Bridge {
 }
 declare global {
   interface Window {
-    telldo: Bridge;
+    todo: Bridge;
   }
 }

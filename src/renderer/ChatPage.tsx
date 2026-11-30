@@ -297,7 +297,7 @@ function SourceCards({ sources, isZh, openMemo, openTask }: {
               {source.text && <span className="chat-result-field"><span>{source.kind === "task" ? text("备注", "Notes") : text("内容", "Content")}</span><span className="chat-result-excerpt">{source.text}</span></span>}
             </span>}
             {!!images.length && <span className={`chat-result-images ${images.length === 1 ? "single" : ""}`}>
-              {images.map(file => <img key={file.id} src={file.previewUrl || `telldo-memo://attachment/${file.id}`} alt={file.name} loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />)}
+              {images.map(file => <img key={file.id} src={file.previewUrl || `todo-memo://attachment/${file.id}`} alt={file.name} loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />)}
             </span>}
             {!!files.length && <span className="chat-result-files">{files.map(file => <span key={file.id}><Paperclip size={12} />{file.name}</span>)}</span>}
           </span>

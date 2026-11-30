@@ -62,7 +62,7 @@ export interface MemoImportMaps {
   taskIdMap?: Record<string, string>;
 }
 export interface MemoArchive {
-  format: "telldo-memos";
+  format: "todo-memos";
   version: 1;
   memos: {
     title: string;

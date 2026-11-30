@@ -27,13 +27,13 @@ import TimelineFilters from "./TimelineFilters";
 import { defaultTimelineFilters, readTimelineFilters, matchesTimelineFilters } from "../shared/timeline-filters";
 
 const invoke = <T,>(method: string, ...args: unknown[]) =>
-  window.telldo.invoke<T>(method, ...args);
+  window.todo.invoke<T>(method, ...args);
 const message = (error: unknown) =>
   String(error)
     .replace(/^Error: /, "")
     .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 const attachmentUrl = (file: MemoAttachment) =>
-  file.previewUrl || `telldo-memo://attachment/${encodeURIComponent(file.id)}`;
+  file.previewUrl || `todo-memo://attachment/${encodeURIComponent(file.id)}`;
 function size(bytes: number) {
   return bytes < 1024
     ? `${bytes} B`
@@ -430,13 +430,13 @@ export default function MemoPage({
   const [memos, setMemos] = useState<Memo[]>([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState(() => {
-    try { return readTimelineFilters(localStorage.getItem("telldo.timeline.filters.v1"), zone); }
+    try { return readTimelineFilters(localStorage.getItem("todo.timeline.filters.v1"), zone); }
     catch { return defaultTimelineFilters(zone); }
   });
   const scope = filters.scope, search = filters.search;
   const setScope = (scope: "unfinished" | "all") => setFilters(old => ({...old, scope}));
   const setSearch = (search: string) => setFilters(old => ({...old, search}));
-  useEffect(() => { try { localStorage.setItem("telldo.timeline.filters.v1", JSON.stringify(filters)); } catch {} }, [filters]);
+  useEffect(() => { try { localStorage.setItem("todo.timeline.filters.v1", JSON.stringify(filters)); } catch {} }, [filters]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -455,7 +455,7 @@ export default function MemoPage({
       setError(message(e));
       setLoading(false);
     });
-    return window.telldo.onEvent((event) => {
+    return window.todo.onEvent((event) => {
       if (event.type === "memo-changed")
         void load().catch((e) => setError(message(e)));
     });

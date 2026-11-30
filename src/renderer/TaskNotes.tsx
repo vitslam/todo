@@ -166,7 +166,7 @@ export default function TaskNotes({
     const { initial, files, placeholder, previewLabel } = initialContent.current;
     const images = new Map(files.map(file => [file.id, {
       name: file.name,
-      src: `telldo-memo://attachment/${file.id}`,
+      src: `todo-memo://attachment/${file.id}`,
     }]));
     const view = new EditorView(mount.current, {
       state: EditorState.create({

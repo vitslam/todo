@@ -1,6 +1,6 @@
 import type { Proposal, Settings } from "../shared/types";
 
-/** Applies only validated Telldo proposals, without changing the Codex sandbox. */
+/** Applies only validated Todo proposals, without changing the Codex sandbox. */
 export class PermissionSession {
   readonly appliedProposalIds: string[] = [];
   constructor(

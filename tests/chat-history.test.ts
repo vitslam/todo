@@ -19,7 +19,7 @@ afterEach(() => {
 });
 describe("local conversation history", () => {
   it("persists independent sessions across reopen; a fresh chat cannot erase one", () => {
-    const folder = mkdtempSync(join(tmpdir(), "telldo-chat-"));
+    const folder = mkdtempSync(join(tmpdir(), "todo-chat-"));
     folders.push(folder);
     const path = join(folder, "history.sqlite");
     const history = open(path), a = randomUUID(), b = randomUUID();
@@ -38,12 +38,12 @@ describe("local conversation history", () => {
   it("retains public reply details, source IDs and local image previews; interrupted turns never resume", () => {
     const history = open(), id = randomUUID();
     history.save(id, [
-      { id: "u1", role: "user", content: "", captureId: "memo-1", attachments: [{ id: "image-1", name: "screen.png", kind: "image", previewUrl: "telldo-memo://attachment/image-1" }, { id: "image-2", name: "draft.png", kind: "image", previewUrl: "blob:expired" }] },
+      { id: "u1", role: "user", content: "", captureId: "memo-1", attachments: [{ id: "image-1", name: "screen.png", kind: "image", previewUrl: "todo-memo://attachment/image-1" }, { id: "image-2", name: "draft.png", kind: "image", previewUrl: "blob:expired" }] },
       { id: "a1", role: "assistant", content: "已找到", state: "working", startedAt: 123, appliedProposalIds: ["applied-1"], sources: [{ kind: "task", id: "task-1", title: "Review", status: "todo" }], activities: [{ type: "activity", id: "response", phase: "response", status: "running", label: "生成回复", text: "我先查看附件。", rawReasoning: "must be discarded" }] },
     ]);
     const session = history.load(id)!;
     expect(session.title).toBe("screen.png");
-    expect(session.messages[0].attachments?.[0].previewUrl).toBe("telldo-memo://attachment/image-1");
+    expect(session.messages[0].attachments?.[0].previewUrl).toBe("todo-memo://attachment/image-1");
     expect(session.messages[0].attachments?.[1].previewUrl).toBeUndefined();
     expect(session.messages[1]).toMatchObject({ state: "cancelled", content: "已找到", appliedProposalIds: ["applied-1"], sources: [{ id: "task-1" }] });
     expect(session.messages[1].activities?.[0]).toMatchObject({ status: "completed", text: "我先查看附件。" });
