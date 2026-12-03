@@ -163,6 +163,7 @@ const zh: Record<string, string> = {
   "Add a little context…": "写下更多细节…",
   List: "清单",
   Priority: "优先级",
+  "Complete task": "完成任务",
   None: "无",
   Low: "低",
   Medium: "中",
@@ -438,6 +439,12 @@ export default function App() {
   }
   const listDragSource = useRef<string | null>(null);
   const reorderingList = useRef(false);
+  const detailStatusWrite = useRef<Promise<void> | null>(null);
+  const [detailStatusRevision, setDetailStatusRevision] = useState<{
+    id: string;
+    latestVersion: number;
+    formVersion: number;
+  }>();
   const [listDropTarget, setListDropTarget] = useState<{ id: string; position: InsertEdge } | null>(null);
   const dragSource = useRef<{ task: Task; groupId: string } | null>(null);
   const reorderingTask = useRef(false);
@@ -536,6 +543,10 @@ export default function App() {
   const reload = async () => {
     const generation = ++loadGeneration.current;
     const next = await api<Snapshot>("snapshot", rangeRef.current);
+    // A background refresh may read a completed write before its IPC reply arrives.
+    // Publish the snapshot after the card knows which revision belongs to its status toggle.
+    const statusWrite = detailStatusWrite.current;
+    if (statusWrite) await statusWrite.catch(() => {});
     if (generation === loadGeneration.current) {
       if (!initializedPlanMonth.current) {
         initializedPlanMonth.current = true;
@@ -573,6 +584,29 @@ export default function App() {
       setError(String(e).replace(/^Error: /, ""));
     }
   };
+  function detailFormVersion(task: Task) {
+    // Use one form key across consecutive status-only writes, including the
+    // previous snapshot while the latest write is waiting for a refresh.
+    const revision = detailStatusRevision;
+    return revision?.id === task.id &&
+      task.version >= revision.formVersion && task.version <= revision.latestVersion
+      ? revision.formVersion
+      : task.version;
+  }
+  async function toggleDetailStatus(task: Task) {
+    const formVersion = detailFormVersion(task);
+    const write = api<Task>("updateTask", task.id, task.version, {
+      status: task.status === "done" ? "todo" : "done",
+    }).then(updated => {
+      setDetailStatusRevision({ id: task.id, latestVersion: updated.version, formVersion });
+    });
+    detailStatusWrite.current = write;
+    try {
+      await write;
+    } finally {
+      if (detailStatusWrite.current === write) detailStatusWrite.current = null;
+    }
+  }
   useEffect(() => {
     void reload().catch((e) => setError(String(e)));
     return window.todo.onEvent((event) => {
@@ -1669,8 +1703,9 @@ export default function App() {
                     <TaskDetail
                       onAttach={prepareTaskFiles}
                       onAsk={askTaskReference}
-                      key={item.id + ":" + item.version}
+                      key={item.id + ":" + detailFormVersion(item)}
                       task={item}
+                      toggleStatus={toggleDetailStatus}
                       data={data}
                       zone={zone}
                       t={t}
@@ -1907,8 +1942,9 @@ export default function App() {
         <TaskDetail
           onAttach={prepareTaskFiles}
           onAsk={askTaskReference}
-          key={task.id + ":" + task.version}
+          key={task.id + ":" + detailFormVersion(task)}
           task={task}
+          toggleStatus={toggleDetailStatus}
           data={data}
           zone={zone}
           t={t}
@@ -2074,6 +2110,7 @@ export default function App() {
 }
 function TaskDetail({
   task,
+  toggleStatus,
   data,
   zone,
   t,
@@ -2085,6 +2122,7 @@ function TaskDetail({
   onAsk,
 }: {
   task: Task;
+  toggleStatus: (task: Task) => Promise<void>;
   data: Snapshot;
   zone: string;
   t: (s: string) => string;
@@ -2109,6 +2147,8 @@ function TaskDetail({
     JSON.stringify(notes.images) !== JSON.stringify(initialNotes.images);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
+  const completed = task.status === "done";
   const [draft, setDraft] = useState<TaskPatch>({ ...task }),
     [sub, setSub] = useState(""),
     [occurrenceLimit, setOccurrenceLimit] = useState(12);
@@ -2188,9 +2228,9 @@ function TaskDetail({
         setSaving(false);
       }
     }, "Saved");
-  function changeAttachments(operation: () => Promise<unknown>, message: string) {
+  function actInCard(operation: () => Promise<unknown>, message?: string) {
     setSaveError("");
-    void act(async () => {
+    return act(async () => {
       try {
         await operation();
       } catch (error) {
@@ -2198,6 +2238,15 @@ function TaskDetail({
         throw error;
       }
     }, message);
+  }
+  async function changeStatus() {
+    if (saving || changingStatus) return;
+    setChangingStatus(true);
+    try {
+      await actInCard(() => toggleStatus(task));
+    } finally {
+      setChangingStatus(false);
+    }
   }
   function insertNoteImages(images: File[]) {
     if (saving) return;
@@ -2248,14 +2297,30 @@ function TaskDetail({
             {saveError}
           </div>
         )}
-        <textarea
-          className="detail-title"
-          aria-label={t("Title")}
-          value={draft.title}
-          onChange={(e) => set("title", e.target.value)}
-          rows={2}
-          id="task-card-title"
-        />
+        <div className="task-card-title-row">
+          <textarea
+            className="detail-title"
+            aria-label={t("Title")}
+            value={draft.title}
+            onChange={(e) => set("title", e.target.value)}
+            rows={2}
+            id="task-card-title"
+          />
+          {!series && (
+            <button
+              type="button"
+              className={`check-button task-card-completion${completed ? " checked" : ""}`}
+              role="checkbox"
+              aria-label={t("Completed")}
+              aria-checked={completed}
+              title={t(completed ? "Reopen task" : "Complete task")}
+              disabled={saving || changingStatus}
+              onClick={() => void changeStatus()}
+            >
+              {completed && <Check aria-hidden="true" strokeWidth={2.5} />}
+            </button>
+          )}
+        </div>
         {series && (
           <div className="pill">
             <Repeat2 size={12} />
@@ -2284,7 +2349,7 @@ function TaskDetail({
                     className="task-card-icon task-card-delete task-attachment-remove"
                     aria-label={`${t("Remove attachment")}: ${file.name}`}
                     title={t("Remove attachment")}
-                    onClick={() => changeAttachments(
+                    onClick={() => void actInCard(
                       () => api("removeTaskAttachment", task.id, file.id),
                       "Attachment removed",
                     )}
@@ -2501,7 +2566,7 @@ function TaskDetail({
           </button>
         )}
         <span className="task-card-footer-space" />
-        {hasChanges && <button data-shortcut-save className="primary task-card-save" disabled={saving} onClick={() => void save()}>
+        {hasChanges && <button data-shortcut-save className="primary task-card-save" disabled={saving || changingStatus} onClick={() => void save()}>
           {saving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
           {t("Save changes")}
         </button>}
